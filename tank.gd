@@ -21,6 +21,7 @@ var dead := false
 var turret_pivot: Node3D
 var gun_pivot: Node3D
 var visual_root: Node3D
+var imported_model_loaded := false
 var turret_rest_rotation := Vector3.ZERO
 var gun_rest_rotation := Vector3.ZERO
 var hit_flash := 0.0
@@ -306,6 +307,7 @@ func _build_vehicle() -> void:
 					collision.position.y = (bounds.position.y + bounds.size.y * 0.5) * model_scale
 			_apply_vehicle_materials(visual_root)
 			if is_instance_valid(turret_pivot):
+				imported_model_loaded = true
 				print("VEHICLE_MODEL_SOURCE=FBX | ", tank_name, " | turret=", turret_pivot.name, " | gun=", is_instance_valid(gun_pivot))
 				return
 			push_error("Imported tank model has no rotating turret node: " + model_paths[clampi(tank_style, 0, 2)])
