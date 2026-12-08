@@ -29,6 +29,8 @@ func _on_body_entered(body):
 		hit_ids[body.get_instance_id()]=true
 		body.take_hit(damage)
 		queue_free()
+	elif body is StaticBody2D:
+		queue_free()
 
 func _on_area_entered(area):
 	if area is Tank and area.team!=team and not hit_ids.has(area.get_instance_id()):
