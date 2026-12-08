@@ -38,8 +38,9 @@ func _run_drive_tests() -> void:
 	for frame in range(90):
 		await physics_frame
 	var reverse_distance := tank.global_position.z
-	if reverse_distance < -1.0:
-		push_error("DRIVE_TEST_FAILED: reverse track drive did not reverse direction")
+	var reverse_speed := tank.velocity.dot(-tank.global_transform.basis.z)
+	if reverse_speed > -1.0:
+		push_error("DRIVE_TEST_FAILED: reverse track velocity %.2f m/s" % reverse_speed)
 		quit(1)
 		return
 
