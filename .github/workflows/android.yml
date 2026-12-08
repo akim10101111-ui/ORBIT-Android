@@ -47,8 +47,13 @@ jobs:
           keytool -genkeypair -v -keystore build/debug.keystore -storepass android -alias androiddebugkey -keypass android -keyalg RSA -keysize 2048 -validity 10000 -dname "CN=Android Debug,O=Android,C=US"
       - name: Validate and import 3D project
         run: godot --headless --editor --path . --quit
-      - name: Runtime smoke test (load 3D arena and HUD)
-        run: godot --headless --path . --quit-after 120
+      - name: Install software OpenGL test driver
+        run: sudo apt-get install -y xvfb libgl1-mesa-dri
+      - name: Runtime smoke test (real OpenGL 3D arena and HUD)
+        run: |
+          set -o pipefail
+          xvfb-run -a env LIBGL_ALWAYS_SOFTWARE=1 godot --path . --rendering-method gl_compatibility --quit-after 120 2>&1 | tee build/smoke.log
+          if grep -E "SCRIPT ERROR|Parse Error|ERROR:" build/smoke.log; then exit 1; fi
       - name: Export installable Android APK
         run: |
           set -o pipefail
