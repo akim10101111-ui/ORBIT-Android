@@ -65,6 +65,7 @@ func _physics_process(delta: float) -> void:
 	var to := from + direction.normalized() * speed * delta
 	# Ray step prevents high-speed AP/APCR shells tunnelling through tanks between frames.
 	var excluded: Array[RID] = [get_rid()]
+	var resolved_step := false
 	for attempt in range(5):
 		var query := PhysicsRayQueryParameters3D.create(from, to, 1)
 		query.exclude = excluded
@@ -72,6 +73,7 @@ func _physics_process(delta: float) -> void:
 		var hit := get_world_3d().direct_space_state.intersect_ray(query)
 		if hit.is_empty():
 			global_position = to
+			resolved_step = true
 			break
 		var body := hit.get("collider") as Node3D
 		if body is Tank and body.team == team:
@@ -79,7 +81,10 @@ func _physics_process(delta: float) -> void:
 			continue
 		global_position = hit.position
 		_handle_impact(body)
+		resolved_step = true
 		break
+	if not resolved_step:
+		global_position = to
 	life -= delta
 	if life <= 0.0:
 		queue_free()
