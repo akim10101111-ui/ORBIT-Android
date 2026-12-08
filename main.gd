@@ -25,6 +25,8 @@ var camera: Camera3D
 var status_label: Label
 var hp_label: Label
 var reload_label: Label
+var repair_button: Button
+var repair_used := false
 var health_fill: ColorRect
 var wave_label: Label
 var target_label: Label
@@ -1098,6 +1100,10 @@ func _enter_battle_after_loading() -> void:
 	game_over = false
 	kills = 0
 	wave = 1
+	repair_used = false
+	if is_instance_valid(repair_button):
+		repair_button.disabled = false
+		repair_button.text = "РЕМКОМПЛЕКТ  +25%"
 	get_tree().paused = false
 	_start_wave()
 
@@ -1249,8 +1255,11 @@ func _make_hud() -> void:
 	he_button.pressed.connect(func(): _select_ammo(2))
 	ammo_buttons.append(he_button)
 	_refresh_ammo_buttons()
-	var fire := _button(battle_ui, "FIRE", Vector2(1080, 552), Vector2(170, 140), "#d39a45")
-	fire.add_theme_font_size_override("font_size", 26)
+	repair_button = _button(battle_ui, "РЕМКОМПЛЕКТ  +25%", Vector2(908, 558), Vector2(158, 52), "#34473d")
+	repair_button.add_theme_font_size_override("font_size", 10)
+	repair_button.pressed.connect(_use_repair_kit)
+	var fire := _button(battle_ui, "ОГОНЬ", Vector2(1080, 552), Vector2(170, 140), "#c99a51")
+	fire.add_theme_font_size_override("font_size", 25)
 	fire.add_theme_color_override("font_color", Color("#201b13"))
 	fire.button_down.connect(func(): fire_held = true)
 	fire.button_up.connect(func(): fire_held = false)
@@ -1294,6 +1303,19 @@ func _make_hud() -> void:
 		else:
 			_toggle_pause()
 	)
+
+func _use_repair_kit() -> void:
+	if repair_used or not is_instance_valid(player) or player.dead:
+		return
+	repair_used = true
+	player.hp = mini(player.max_hp, player.hp + int(float(player.max_hp) * 0.25))
+	player.track_damage_timer = 0.0
+	player.gun_damage_timer = 0.0
+	if is_instance_valid(repair_button):
+		repair_button.disabled = true
+		repair_button.text = "РЕМКОМПЛЕКТ ИСПОЛЬЗОВАН"
+	if is_instance_valid(health_fill):
+		health_fill.size.x = 276.0 * float(player.hp) / float(player.max_hp)
 
 func _select_ammo(kind: int) -> void:
 	selected_ammo = clampi(kind, 0, 2)
