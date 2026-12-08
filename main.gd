@@ -1351,7 +1351,12 @@ func _panel(parent: Control, pos: Vector2, size: Vector2, fill: String, border: 
 	style.bg_color = Color(fill)
 	style.border_color = Color(border)
 	style.set_border_width_all(1)
-	style.set_corner_radius_all(13)
+	style.set_corner_radius_all(14)
+	style.shadow_color = Color(0, 0, 0, 0.24)
+	style.shadow_size = 7
+	style.shadow_offset = Vector2(0, 3)
+	style.content_margin_left = 12
+	style.content_margin_right = 12
 	panel.add_theme_stylebox_override("panel", style)
 	parent.add_child(panel)
 	return panel
@@ -1373,15 +1378,27 @@ func _button(parent: Control, caption: String, pos: Vector2, size: Vector2, fill
 	button.add_theme_color_override("font_color", Color("#edf0e7"))
 	var normal := StyleBoxFlat.new()
 	normal.bg_color = Color(fill)
-	normal.border_color = Color("#718078")
+	normal.border_color = Color("#52645b")
 	normal.set_border_width_all(1)
-	normal.set_corner_radius_all(16)
+	normal.set_corner_radius_all(12)
+	normal.shadow_color = Color(0, 0, 0, 0.2)
+	normal.shadow_size = 3
+	normal.shadow_offset = Vector2(0, 2)
+	normal.content_margin_left = 10
+	normal.content_margin_right = 10
 	var hover := normal.duplicate() as StyleBoxFlat
-	hover.bg_color = Color(fill).lightened(0.12)
+	hover.bg_color = Color(fill).lightened(0.13)
+	hover.border_color = Color("#9aa995")
+	hover.shadow_size = 5
 	var pressed := normal.duplicate() as StyleBoxFlat
-	pressed.bg_color = Color(fill).darkened(0.18)
+	pressed.bg_color = Color(fill).darkened(0.2)
+	pressed.shadow_size = 0
+	var disabled_style := normal.duplicate() as StyleBoxFlat
+	disabled_style.bg_color = Color("#202a29")
+	disabled_style.border_color = Color("#303b38")
 	button.add_theme_stylebox_override("normal", normal)
 	button.add_theme_stylebox_override("hover", hover)
 	button.add_theme_stylebox_override("pressed", pressed)
+	button.add_theme_stylebox_override("disabled", disabled_style)
 	parent.add_child(button)
 	return button
