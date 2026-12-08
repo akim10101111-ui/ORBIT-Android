@@ -4,6 +4,8 @@ class_name Projectile3D
 var direction := Vector3(0, 0, -1)
 var team := 0
 var damage := 80
+var penetration := 150
+var ammo_type := 0
 var speed := 54.0
 var life := 3.5
 var projectile_color := Color("#f4cd7b")
@@ -54,10 +56,25 @@ func _on_body_entered(body: Node3D) -> void:
 		return
 	if body is Tank:
 		if body.team != team:
-			body.take_damage(damage)
+			body.take_hit(damage, penetration, direction, ammo_type)
+			if ammo_type == 2:
+				_apply_explosion_splash(body)
 		_detonate()
 	elif body is StaticBody3D:
+		if ammo_type == 2:
+			_apply_explosion_splash(null)
 		_detonate()
+
+func _apply_explosion_splash(direct_target: Tank) -> void:
+	const BLAST_RADIUS := 7.0
+	for candidate in get_tree().get_nodes_in_group("tanks"):
+		if not is_instance_valid(candidate) or candidate == direct_target or candidate.team == team or candidate.dead:
+			continue
+		var distance := global_position.distance_to(candidate.global_position)
+		if distance < BLAST_RADIUS:
+			var falloff := 1.0 - distance / BLAST_RADIUS
+			var splash_damage := maxi(1, int(float(damage) * 0.68 * falloff))
+			candidate.take_hit(splash_damage, int(float(penetration) * 0.4), direction, 2)
 
 func _detonate() -> void:
 	spent = true
