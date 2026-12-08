@@ -27,6 +27,8 @@ var overlay: ColorRect
 var overlay_title: Label
 var overlay_sub: Label
 var fire_held := false
+var selected_ammo := 0
+var ammo_buttons: Array[Button] = []
 var in_garage := true
 var credits := 2500
 var experience := 0
@@ -73,6 +75,7 @@ func _process(delta: float) -> void:
 			else:
 				target_label.text = "NO HOSTILE CONTACT"
 			if fire_held:
+				player.ammo_type = selected_ammo
 				player.request_fire()
 			hp_label.text = "HULL  %d / %d" % [player.hp, player.max_hp]
 			if is_instance_valid(health_fill):
@@ -286,6 +289,7 @@ func _spawn_player() -> void:
 	player.move_speed = float(stats["speed"])
 	player.reload_time = float(stats["reload"])
 	player.shot_damage = int(stats["damage"])
+	player.armor_multiplier = float(stats["armor"])
 	player.position = Vector3(0, 0, 45)
 	player.destroyed.connect(_on_player_destroyed)
 	add_child(player)
@@ -317,6 +321,7 @@ func _spawn_ally(index: int, pos: Vector3) -> void:
 	ally.position = pos
 	ally.hp = [520, 920, 640][index % 3]
 	ally.max_hp = ally.hp
+	ally.armor_multiplier = [0.94, 1.22, 1.05][ally.tank_style]
 	ally.move_speed = [10.0, 7.4, 8.8][index % 3]
 	ally.reload_time = [1.35, 1.9, 1.65][index % 3]
 	ally.shot_damage = [72, 110, 92][index % 3]
@@ -349,6 +354,7 @@ func _spawn_enemy(index: int, pos: Vector3) -> void:
 		enemy.reload_time = 1.65
 		enemy.shot_damage = 92
 	enemy.max_hp = enemy.hp
+	enemy.armor_multiplier = [0.92, 1.28, 1.08][enemy.tank_style]
 	enemy.destroyed.connect(_on_enemy_destroyed)
 	add_child(enemy)
 	enemies.append(enemy)
@@ -425,6 +431,7 @@ func _selected_tank_stats() -> Dictionary:
 	stats["hp"] = int(stats["hp"]) + armor_level * 110
 	stats["speed"] = float(stats["speed"]) + engine_level * 0.45
 	stats["damage"] = int(stats["damage"]) + gun_level * 18
+	stats["armor"] = [0.95, 1.38, 0.88][selected_tank] * (1.0 + armor_level * 0.1)
 	stats["reload"] = maxf(0.55, float(stats["reload"]) - gun_level * 0.055)
 	return stats
 
@@ -630,6 +637,20 @@ func _make_hud() -> void:
 	_add_direction(pad, "◀", Vector2(10, 68), Vector2(70, 52), Vector2(-1, 0))
 	_add_direction(pad, "▼", Vector2(84, 128), Vector2(70, 52), Vector2(0, 1))
 	_add_direction(pad, "▶", Vector2(158, 68), Vector2(70, 52), Vector2(1, 0))
+	var ammo_panel := _panel(battle_ui, Vector2(908, 497), Vector2(340, 48), "#121a1d", "#728078")
+	var ap_button := _button(ammo_panel, "AP", Vector2(5, 4), Vector2(100, 40), "#455e47")
+	ap_button.add_theme_font_size_override("font_size", 14)
+	ap_button.pressed.connect(func(): _select_ammo(0))
+	ammo_buttons.append(ap_button)
+	var apcr_button := _button(ammo_panel, "APCR", Vector2(117, 4), Vector2(100, 40), "#4d6067")
+	apcr_button.add_theme_font_size_override("font_size", 14)
+	apcr_button.pressed.connect(func(): _select_ammo(1))
+	ammo_buttons.append(apcr_button)
+	var he_button := _button(ammo_panel, "HE", Vector2(229, 4), Vector2(100, 40), "#816044")
+	he_button.add_theme_font_size_override("font_size", 14)
+	he_button.pressed.connect(func(): _select_ammo(2))
+	ammo_buttons.append(he_button)
+	_refresh_ammo_buttons()
 	var fire := _button(battle_ui, "FIRE", Vector2(1080, 552), Vector2(170, 140), "#d39a45")
 	fire.add_theme_font_size_override("font_size", 26)
 	fire.add_theme_color_override("font_color", Color("#201b13"))
@@ -676,6 +697,15 @@ func _make_hud() -> void:
 		else:
 			_toggle_pause()
 	)
+
+func _select_ammo(kind: int) -> void:
+	selected_ammo = clampi(kind, 0, 2)
+	_refresh_ammo_buttons()
+
+func _refresh_ammo_buttons() -> void:
+	var names := ["AP", "APCR", "HE"]
+	for i in range(ammo_buttons.size()):
+		ammo_buttons[i].text = names[i] + ("  ✓" if i == selected_ammo else "")
 
 func _add_direction(parent: Control, caption: String, pos: Vector2, size: Vector2, direction: Vector2) -> void:
 	var button := _button(parent, caption, pos, size, "#3a4640")
