@@ -69,6 +69,51 @@ func _ready() -> void:
 	_make_garage()
 	in_garage = true
 	paused = true
+	garage_screen.visible = false
+	get_tree().paused = true
+	_show_hangar_loading()
+
+func _show_hangar_loading() -> void:
+	loading_overlay = ColorRect.new()
+	loading_overlay.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	loading_overlay.color = Color("#0b1113")
+	loading_overlay.mouse_filter = Control.MOUSE_FILTER_STOP
+	loading_overlay.process_mode = Node.PROCESS_MODE_ALWAYS
+	ui_root.add_child(loading_overlay)
+	var title := _label("TANK FRONTIER", 34, "#f0e9d8")
+	title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	title.position = Vector2(280, 220)
+	title.size = Vector2(720, 58)
+	loading_overlay.add_child(title)
+	var subtitle := _label("ПОДГОТОВКА АНГАРА  •  ЗАГРУЗКА ТЕХНИКИ  •  ИНИЦИАЛИЗАЦИЯ СИСТЕМ", 12, "#a9b5aa")
+	subtitle.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	subtitle.position = Vector2(250, 286)
+	subtitle.size = Vector2(780, 30)
+	loading_overlay.add_child(subtitle)
+	var bar := ColorRect.new()
+	bar.position = Vector2(390, 350)
+	bar.size = Vector2(500, 10)
+	bar.color = Color("#293532")
+	loading_overlay.add_child(bar)
+	loading_progress_fill = ColorRect.new()
+	loading_progress_fill.size = Vector2.ZERO
+	loading_progress_fill.color = Color("#c1d77d")
+	bar.add_child(loading_progress_fill)
+	loading_status = _label("ПОДГОТОВКА КОМАНДНОГО ЦЕНТРА  •  0%", 11, "#d4c79f")
+	loading_status.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	loading_status.position = Vector2(350, 380)
+	loading_status.size = Vector2(580, 24)
+	loading_overlay.add_child(loading_status)
+	var tween := create_tween()
+	tween.set_pause_mode(Tween.TWEEN_PAUSE_PROCESS)
+	tween.tween_method(_set_loading_progress, 0.0, 1.0, 1.25)
+	tween.tween_callback(_finish_hangar_loading)
+
+func _finish_hangar_loading() -> void:
+	if is_instance_valid(loading_overlay):
+		loading_overlay.queue_free()
+	loading_overlay = null
+	garage_screen.visible = true
 	get_tree().paused = true
 
 func _process(delta: float) -> void:
