@@ -41,6 +41,8 @@ var in_garage := true
 var credits := 2500
 var experience := 0
 var selected_tank := 0
+var selected_map := 0
+var map_choice_buttons: Array[Button] = []
 var engine_level := 0
 var armor_level := 0
 var gun_level := 0
@@ -276,41 +278,81 @@ func _make_arena() -> void:
 	plane.size = Vector2(156, 156)
 	ground.mesh = plane
 	ground.position.y = -0.04
-	ground.material_override = _mat("#77745c", 1.0)
+	var ground_colors := ["#77745c", "#77705c", "#aeb9bd"]
+	ground.material_override = _mat(ground_colors[selected_map], 1.0)
 	ground.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	arena_root.add_child(ground)
 
-	# Traversable terrain elevations create hull-down positions and alternate firing lanes.
-	_add_terrain_hill(Vector3(-48, -0.18, -12), 13.0, 3.0)
-	_add_terrain_hill(Vector3(47, -0.18, 18), 14.0, 3.6)
-	_add_terrain_hill(Vector3(0, -0.18, -49), 11.0, 2.4)
-	_add_terrain_hill(Vector3(0, -0.18, 48), 10.0, 1.8)
+	# Each battlefield has its own terrain profile, cover layout and visual palette.
+	if selected_map == 0:
+		_add_terrain_hill(Vector3(-48, -0.18, -12), 13.0, 3.0)
+		_add_terrain_hill(Vector3(47, -0.18, 18), 14.0, 3.6)
+		_add_terrain_hill(Vector3(0, -0.18, -49), 11.0, 2.4)
+		_add_terrain_hill(Vector3(0, -0.18, 48), 10.0, 1.8)
+	elif selected_map == 1:
+		_add_terrain_hill(Vector3(-46, -0.18, -38), 16.0, 2.0)
+		_add_terrain_hill(Vector3(45, -0.18, 39), 17.0, 2.3)
+		_add_terrain_hill(Vector3(-48, -0.18, 42), 11.0, 1.4)
+	else:
+		_add_terrain_hill(Vector3(-48, -0.18, -18), 18.0, 5.4)
+		_add_terrain_hill(Vector3(48, -0.18, 22), 19.0, 6.0)
+		_add_terrain_hill(Vector3(0, -0.18, -52), 13.0, 3.5)
+		_add_terrain_hill(Vector3(0, -0.18, 51), 12.0, 3.0)
 
-	_add_flat(Vector3(0, -0.005, 0), Vector3(13, 0.05, 150), "#55584f")
-	_add_flat(Vector3(-31, -0.005, 0), Vector3(5.5, 0.05, 150), "#696754")
-	_add_flat(Vector3(32, -0.005, 0), Vector3(5.5, 0.05, 150), "#696754")
+	var road_color := ["#55584f", "#655c48", "#77858a"][selected_map]
+	_add_flat(Vector3(0, -0.005, 0), Vector3(13, 0.05, 150), road_color)
+	_add_flat(Vector3(-31, -0.005, 0), Vector3(5.5, 0.05, 150), "#696754" if selected_map != 2 else "#879397")
+	_add_flat(Vector3(32, -0.005, 0), Vector3(5.5, 0.05, 150), "#696754" if selected_map != 2 else "#879397")
 	for z in range(-65, 66, 14):
-		_add_flat(Vector3(0, 0.04, float(z)), Vector3(0.28, 0.035, 5.2), "#b39b6d")
+		_add_flat(Vector3(0, 0.04, float(z)), Vector3(0.28, 0.035, 5.2), "#b39b6d" if selected_map != 2 else "#d5e0e1")
 
-	# Ruined industrial blocks and hard cover form multiple combat lanes.
-	_add_building(Vector3(-28, 2.4, -26), Vector3(16, 5, 12), "#686c61")
-	_add_building(Vector3(30, 2.1, -35), Vector3(13, 4.2, 15), "#77715f")
-	_add_building(Vector3(-38, 1.9, 28), Vector3(12, 3.8, 15), "#696c61")
-	_add_building(Vector3(38, 2.4, 30), Vector3(17, 4.8, 12), "#66695f")
-	_add_cover(Vector3(-9, 0.7, -39), Vector3(10, 1.4, 2), "#777d70")
-	_add_cover(Vector3(12, 0.65, -12), Vector3(8, 1.3, 2), "#777d70")
-	_add_cover(Vector3(-13, 0.6, 14), Vector3(8, 1.2, 2), "#78796a")
-	_add_cover(Vector3(16, 0.7, 42), Vector3(11, 1.4, 2), "#777d70")
-	_add_cover(Vector3(-53, 0.8, -4), Vector3(2, 1.6, 11), "#6d756b")
-	_add_cover(Vector3(53, 0.8, 2), Vector3(2, 1.6, 11), "#6d756b")
-	_add_cover(Vector3(0, 0.55, -57), Vector3(14, 1.1, 2), "#767b70")
-	_add_cover(Vector3(0, 0.55, 56), Vector3(14, 1.1, 2), "#777b70")
-	_add_container(Vector3(-49, 1.3, -35), Color("#8a604b"))
-	_add_container(Vector3(49, 1.3, 38), Color("#526b70"))
-	_add_container(Vector3(50, 1.3, -42), Color("#8a7651"))
-	_add_container(Vector3(-49, 1.3, 43), Color("#667453"))
-	for row in range(3):
-		_add_cover(Vector3(-4 + row * 2, 0.45, 28), Vector3(1.9, 0.9, 1.1), "#92866c")
+	if selected_map == 0:
+		# Abandoned steelworks: long sightlines broken by factory blocks and cargo.
+		_add_building(Vector3(-28, 2.4, -26), Vector3(16, 5, 12), "#686c61")
+		_add_building(Vector3(30, 2.1, -35), Vector3(13, 4.2, 15), "#77715f")
+		_add_building(Vector3(-38, 1.9, 28), Vector3(12, 3.8, 15), "#696c61")
+		_add_building(Vector3(38, 2.4, 30), Vector3(17, 4.8, 12), "#66695f")
+		_add_cover(Vector3(-9, 0.7, -39), Vector3(10, 1.4, 2), "#777d70")
+		_add_cover(Vector3(12, 0.65, -12), Vector3(8, 1.3, 2), "#777d70")
+		_add_cover(Vector3(-13, 0.6, 14), Vector3(8, 1.2, 2), "#78796a")
+		_add_cover(Vector3(16, 0.7, 42), Vector3(11, 1.4, 2), "#777d70")
+		_add_cover(Vector3(-53, 0.8, -4), Vector3(2, 1.6, 11), "#6d756b")
+		_add_cover(Vector3(53, 0.8, 2), Vector3(2, 1.6, 11), "#6d756b")
+		_add_cover(Vector3(0, 0.55, -57), Vector3(14, 1.1, 2), "#767b70")
+		_add_cover(Vector3(0, 0.55, 56), Vector3(14, 1.1, 2), "#777b70")
+		_add_container(Vector3(-49, 1.3, -35), Color("#8a604b"))
+		_add_container(Vector3(49, 1.3, 38), Color("#526b70"))
+		_add_container(Vector3(50, 1.3, -42), Color("#8a7651"))
+		_add_container(Vector3(-49, 1.3, 43), Color("#667453"))
+	elif selected_map == 1:
+		# Eastern village: staggered houses, courtyards, fences and barn cover.
+		_add_building(Vector3(-31, 1.7, -27), Vector3(10, 3.5, 9), "#8a765c")
+		_add_building(Vector3(27, 1.8, -34), Vector3(11, 3.7, 10), "#81745e")
+		_add_building(Vector3(-36, 1.7, 31), Vector3(10, 3.5, 9), "#8c8069")
+		_add_building(Vector3(34, 1.9, 29), Vector3(12, 3.9, 10), "#796d59")
+		_add_building(Vector3(-7, 1.5, -48), Vector3(8, 3.1, 8), "#88745a")
+		_add_building(Vector3(11, 1.5, 47), Vector3(8, 3.1, 8), "#8a7b62")
+		for z in [-22.0, 22.0]:
+			_add_cover(Vector3(-19, 0.55, z), Vector3(12, 1.1, 0.35), "#75624b")
+			_add_cover(Vector3(20, 0.55, z), Vector3(12, 1.1, 0.35), "#75624b")
+		_add_cover(Vector3(0, 0.6, -33), Vector3(15, 1.2, 1.0), "#76654e")
+		_add_cover(Vector3(0, 0.6, 34), Vector3(15, 1.2, 1.0), "#76654e")
+		_add_container(Vector3(-50, 1.3, 0), Color("#78634a"))
+		_add_container(Vector3(50, 1.3, 0), Color("#6a7255"))
+	else:
+		# Frozen pass: narrow rock corridors, reinforced bunkers and ice barriers.
+		_add_building(Vector3(-30, 2.0, -30), Vector3(14, 4.2, 10), "#89979b")
+		_add_building(Vector3(31, 2.1, -32), Vector3(13, 4.4, 11), "#87959b")
+		_add_building(Vector3(-34, 2.0, 32), Vector3(13, 4.0, 10), "#7f8e94")
+		_add_building(Vector3(34, 2.1, 31), Vector3(14, 4.2, 10), "#8c999d")
+		_add_cover(Vector3(-10, 1.0, -39), Vector3(12, 2.0, 2), "#9caaad")
+		_add_cover(Vector3(12, 1.0, -12), Vector3(10, 2.0, 2), "#aab6b8")
+		_add_cover(Vector3(-12, 1.0, 16), Vector3(10, 2.0, 2), "#9caaad")
+		_add_cover(Vector3(14, 1.0, 43), Vector3(12, 2.0, 2), "#aab6b8")
+		_add_cover(Vector3(-54, 1.1, 0), Vector3(2, 2.2, 14), "#93a2a7")
+		_add_cover(Vector3(54, 1.1, 0), Vector3(2, 2.2, 14), "#93a2a7")
+		_add_container(Vector3(-49, 1.3, -36), Color("#6e7e83"))
+		_add_container(Vector3(49, 1.3, 36), Color("#65747a"))
 	for i in range(18):
 		var a := randf() * TAU
 		var d := randf_range(42, 66)
@@ -321,8 +363,17 @@ func _make_arena() -> void:
 		rock.mesh = sphere
 		rock.position = Vector3(cos(a) * d, sphere.radius * 0.22, sin(a) * d)
 		rock.scale = Vector3(randf_range(1, 1.8), 0.65, randf_range(0.8, 1.5))
-		rock.material_override = _mat("#716f5d", 1.0)
+		rock.material_override = _mat("#716f5d" if selected_map != 2 else "#c5d0d2", 1.0)
 		arena_root.add_child(rock)
+		var rock_body := StaticBody3D.new()
+		rock_body.position = rock.position
+		rock_body.scale = rock.scale
+		var rock_collision := CollisionShape3D.new()
+		var rock_shape := SphereShape3D.new()
+		rock_shape.radius = sphere.radius * 0.78
+		rock_collision.shape = rock_shape
+		rock_body.add_child(rock_collision)
+		arena_root.add_child(rock_body)
 	for pos in [Vector3(-61, 0, -58), Vector3(61, 0, -58), Vector3(-61, 0, 58), Vector3(61, 0, 58)]:
 		_add_watchtower(pos)
 	_add_cover(Vector3(0, 0.9, -73), Vector3(145, 1.8, 2), "#595f56")
@@ -742,6 +793,7 @@ func _load_profile() -> void:
 	credits = int(config.get_value("profile", "credits", credits))
 	experience = int(config.get_value("profile", "experience", experience))
 	selected_tank = clampi(int(config.get_value("profile", "selected_tank", 0)), 0, 2)
+	selected_map = clampi(int(config.get_value("profile", "selected_map", 0)), 0, 2)
 	engine_level = clampi(int(config.get_value("upgrades", "engine", 0)), 0, 5)
 	armor_level = clampi(int(config.get_value("upgrades", "armor", 0)), 0, 5)
 	gun_level = clampi(int(config.get_value("upgrades", "gun", 0)), 0, 5)
@@ -751,6 +803,7 @@ func _save_profile() -> void:
 	config.set_value("profile", "credits", credits)
 	config.set_value("profile", "experience", experience)
 	config.set_value("profile", "selected_tank", selected_tank)
+	config.set_value("profile", "selected_map", selected_map)
 	config.set_value("upgrades", "engine", engine_level)
 	config.set_value("upgrades", "armor", armor_level)
 	config.set_value("upgrades", "gun", gun_level)
@@ -915,6 +968,20 @@ func _make_garage() -> void:
 	note.size = Vector2(296, 26)
 	info_panel.add_child(note)
 
+	# Battlefield selection sits above the vehicle carousel.
+	var map_panel := _panel(garage_screen, Vector2(208, 505), Vector2(700, 54), "#10191c", "#52635a")
+	var map_caption := _label("КАРТА", 9, "#b5a477")
+	map_caption.position = Vector2(12, 4)
+	map_caption.size = Vector2(72, 16)
+	map_panel.add_child(map_caption)
+	map_choice_buttons.clear()
+	var map_names := ["ЗАВОД", "ПОСЁЛОК", "ПЕРЕВАЛ"]
+	for i in range(3):
+		var map_button := _button(map_panel, map_names[i], Vector2(92 + i * 198, 8), Vector2(184, 38), "#34483e" if i == selected_map else "#202d2d")
+		map_button.add_theme_font_size_override("font_size", 11)
+		map_button.pressed.connect(_select_map.bind(i))
+		map_choice_buttons.append(map_button)
+
 	# Vehicle carousel sits below the 3D preview, not on top of the tank.
 	var selection := _panel(garage_screen, Vector2(208, 570), Vector2(700, 64), "#10191c", "#52635a")
 	var choose_title := _label("КОЛЛЕКЦИЯ ТЕХНИКИ", 9, "#b5a477")
@@ -930,6 +997,7 @@ func _make_garage() -> void:
 		choice.pressed.connect(_select_tank.bind(i))
 		tank_choice_buttons.append(choice)
 	_refresh_garage()
+	_refresh_map_buttons()
 
 func _show_garage_section(section: int) -> void:
 	if is_instance_valid(garage_section_overlay):
@@ -999,6 +1067,27 @@ func _show_garage_section(section: int) -> void:
 	footer.position = Vector2(38, 472)
 	footer.size = Vector2(400, 20)
 	panel.add_child(footer)
+
+func _select_map(kind: int) -> void:
+	selected_map = clampi(kind, 0, 2)
+	_save_profile()
+	if is_instance_valid(arena_root):
+		arena_root.visible = false
+		arena_root.queue_free()
+	_make_arena()
+	arena_root.visible = false
+	_refresh_map_buttons()
+
+func _refresh_map_buttons() -> void:
+	var colors := ["#34483e", "#202d2d"]
+	for i in range(map_choice_buttons.size()):
+		if is_instance_valid(map_choice_buttons[i]):
+			var style := StyleBoxFlat.new()
+			style.bg_color = Color(colors[0] if i == selected_map else colors[1])
+			style.border_color = Color("#c1d77d") if i == selected_map else Color("#40514b")
+			style.set_border_width_all(1)
+			style.set_corner_radius_all(10)
+			map_choice_buttons[i].add_theme_stylebox_override("normal", style)
 
 func _select_tank_from_overlay(kind: int) -> void:
 	_select_tank(kind)
