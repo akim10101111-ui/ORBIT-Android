@@ -1196,11 +1196,22 @@ func _show_garage_section(section: int) -> void:
 			progress.size = Vector2(660, 70)
 			panel.add_child(progress)
 		4:
-			var ammo := _label("БРОНЕБОЙНЫЙ (AP)\nСтандартный снаряд: сбалансированное пробитие и урон.\n\nПОДКАЛИБЕРНЫЙ (APCR)\nПовышенное пробитие и скорость, немного меньше урон.\n\nФУГАСНЫЙ (HE)\nВысокий потенциальный урон, эффективен против слабой брони.", 16, "#d5dfd1")
-			ammo.position = Vector2(38, 112)
-			ammo.size = Vector2(670, 240)
+			var ammo := _label("БОЕПРИПАСЫ\nББ — универсальный снаряд с нормализацией брони.\nБП — высокая скорость и пробитие, сниженный урон.\nОФ — взрывной урон по слабым зонам и открытым модулям.", 12, "#d5dfd1")
+			ammo.position = Vector2(38, 76)
+			ammo.size = Vector2(670, 86)
 			ammo.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 			panel.add_child(ammo)
+			var surface_title := _label("БИБЛИОТЕКА ГРУНТОВ  •  2K PBR  •  ВЫБРАНО: %s" % TERRAIN_SURFACE_NAMES[selected_surface], 11, "#d6c18c")
+			surface_title.position = Vector2(38, 172)
+			surface_title.size = Vector2(670, 22)
+			panel.add_child(surface_title)
+			for surface_index in range(TERRAIN_SURFACE_NAMES.size()):
+				var column := surface_index % 3
+				var row_index := int(surface_index / 3)
+				var surface_label := TERRAIN_SURFACE_NAMES[surface_index] + ("  ✓" if surface_index == selected_surface else "")
+				var surface_button := _button(panel, surface_label, Vector2(38 + column * 224, 204 + row_index * 40), Vector2(210, 34), "#455b47" if surface_index == selected_surface else "#253437")
+				surface_button.add_theme_font_size_override("font_size", 9)
+				surface_button.pressed.connect(_select_surface.bind(surface_index))
 	var footer := _label("TANK FRONTIER  •  COMMAND CENTER", 10, "#9aa99e")
 	footer.position = Vector2(38, 472)
 	footer.size = Vector2(400, 20)
@@ -1215,6 +1226,17 @@ func _select_map(kind: int) -> void:
 	_make_arena()
 	arena_root.visible = false
 	_refresh_map_buttons()
+
+func _select_surface(kind: int) -> void:
+	selected_surface = clampi(kind, 0, TERRAIN_SURFACE_IDS.size() - 1)
+	terrain_texture_cache.clear()
+	_save_profile()
+	if is_instance_valid(arena_root):
+		arena_root.visible = false
+		arena_root.queue_free()
+	_make_arena()
+	arena_root.visible = false
+	_show_garage_section(4)
 
 func _refresh_map_buttons() -> void:
 	var colors := ["#34483e", "#202d2d"]
