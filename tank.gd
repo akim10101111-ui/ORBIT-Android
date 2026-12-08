@@ -20,9 +20,12 @@ var reload := 0.0
 var dead := false
 var turret_pivot: Node3D
 var hit_flash := 0.0
+var armor_multiplier := 1.0
+var ammo_type := 0
 
 func _ready() -> void:
 	max_hp = maxi(max_hp, hp)
+	add_to_group("tanks")
 	collision_layer = 1
 	collision_mask = 1
 	floor_snap_length = 0.35
@@ -87,9 +90,21 @@ func _fire() -> void:
 	reload = reload_time
 	var shell := preload("res://projectile_3d.gd").new()
 	shell.team = team
+	shell.ammo_type = ammo_type
 	shell.damage = shot_damage
+	shell.penetration = 150
+	if ammo_type == 1:
+		shell.damage = int(float(shot_damage) * 0.9)
+		shell.penetration = 225
+		shell.speed = 78.0
+		shell.projectile_color = Color("#d8e6e9") if team == 0 else Color("#ffc0a5")
+	elif ammo_type == 2:
+		shell.damage = int(float(shot_damage) * 1.55)
+		shell.penetration = 62
+		shell.projectile_color = Color("#f3a75d") if team == 0 else Color("#ff8b67")
+	else:
+		shell.projectile_color = Color("#f4cd7b") if team == 0 else Color("#ff967b")
 	shell.direction = aim_direction.normalized()
-	shell.projectile_color = Color("#f4cd7b") if team == 0 else Color("#ff967b")
 	get_tree().current_scene.add_child(shell)
 	shell.global_position = global_position + Vector3(0, 1.7, 0) + aim_direction.normalized() * 2.65
 	var flash := OmniLight3D.new()
@@ -102,15 +117,42 @@ func _fire() -> void:
 	tween.tween_property(flash, "light_energy", 0.0, 0.12)
 	tween.tween_callback(flash.queue_free)
 
-func take_damage(amount: int) -> void:
+func take_hit(amount: int, penetration: int, shell_direction: Vector3, incoming_ammo: int = 0) -> void:
 	if dead:
 		return
-	hp = maxi(0, hp - amount)
+	var source_direction := -shell_direction.normalized()
+	var local_source := global_transform.basis.inverse() * source_direction
+	var armor_value := 0.0
+	var facing_component := 0.0
+	if absf(local_source.z) >= absf(local_source.x):
+		if local_source.z < 0.0:
+			armor_value = 130.0
+		else:
+			armor_value = 48.0
+		facing_component = absf(local_source.z)
+	else:
+		armor_value = 82.0
+		facing_component = absf(local_source.x)
+	var effective_armor := armor_value * armor_multiplier / maxf(0.48, facing_component)
+	var final_damage := amount
+	if incoming_ammo == 2:
+		if penetration < effective_armor:
+			final_damage = maxi(1, int(float(amount) * 0.38))
+	elif penetration < effective_armor * 0.65:
+		final_damage = maxi(1, int(float(amount) * 0.14))
+	elif penetration < effective_armor:
+		final_damage = maxi(1, int(float(amount) * 0.48))
+	elif penetration > effective_armor * 1.35:
+		final_damage = int(float(amount) * 1.12)
+	hp = maxi(0, hp - final_damage)
 	hit_flash = 0.22
 	if hp <= 0:
 		dead = true
 		destroyed.emit(self)
 		queue_free()
+
+func take_damage(amount: int) -> void:
+	take_hit(amount, 999, Vector3(0, 0, 1), 0)
 
 func _build_vehicle() -> void:
 	var hull := Color("#657d50") if team == 0 else Color("#8a5947")
