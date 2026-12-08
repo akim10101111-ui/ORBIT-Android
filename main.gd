@@ -24,6 +24,7 @@ var aim_pitch_offset := 0.0
 var camera: Camera3D
 var status_label: Label
 var hp_label: Label
+var reload_label: Label
 var health_fill: ColorRect
 var wave_label: Label
 var target_label: Label
@@ -146,7 +147,10 @@ func _process(delta: float) -> void:
 			if fire_held:
 				player.ammo_type = selected_ammo
 				player.request_fire()
-			hp_label.text = "HULL  %d / %d" % [player.hp, player.max_hp]
+			if is_instance_valid(reload_label):
+				reload_label.text = "ГОТОВ К ВЫСТРЕЛУ" if player.reload <= 0.0 else "ПЕРЕЗАРЯДКА  %.1f с" % player.reload
+				reload_label.add_theme_color_override("font_color", Color("#a8d59b") if player.reload <= 0.0 else Color("#e6c27b"))
+			hp_label.text = "БРОНЯ  %d / %d" % [player.hp, player.max_hp]
 			if is_instance_valid(health_fill):
 				health_fill.size.x = 276.0 * float(player.hp) / float(player.max_hp)
 				health_fill.color = Color("#8dbe83") if player.hp > player.max_hp * 0.5 else (Color("#d6aa59") if player.hp > player.max_hp * 0.25 else Color("#d36e5c"))
@@ -1200,6 +1204,23 @@ func _make_hud() -> void:
 	target_label.position = Vector2(24, 166)
 	target_label.size = Vector2(390, 28)
 	battle_ui.add_child(target_label)
+	reload_label = _label("ГОТОВ К ВЫСТРЕЛУ", 11, "#a8d59b")
+	reload_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	reload_label.position = Vector2(1050, 526)
+	reload_label.size = Vector2(210, 22)
+	battle_ui.add_child(reload_label)
+	# Minimal four-part reticle remains visible without hiding the target.
+	for reticle_piece in [
+		[Vector2(631, 345), Vector2(18, 2)],
+		[Vector2(651, 325), Vector2(2, 18)],
+		[Vector2(651, 367), Vector2(2, 18)],
+		[Vector2(655, 345), Vector2(18, 2)]
+	]:
+		var mark := ColorRect.new()
+		mark.position = reticle_piece[0]
+		mark.size = reticle_piece[1]
+		mark.color = Color(0.91, 0.92, 0.82, 0.82)
+		battle_ui.add_child(mark)
 	pause_button = _button(battle_ui, "Ⅱ", Vector2(1120, 20), Vector2(130, 58), "#29332f")
 	pause_button.add_theme_font_size_override("font_size", 25)
 	pause_button.pressed.connect(_toggle_pause)
