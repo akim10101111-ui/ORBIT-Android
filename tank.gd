@@ -26,6 +26,8 @@ var gun_rest_rotation := Vector3.ZERO
 var hit_flash := 0.0
 var armor_multiplier := 1.0
 var ammo_type := 0
+var track_damage_timer := 0.0
+var gun_damage_timer := 0.0
 var capture_goal := Vector3.ZERO
 var has_capture_goal := false
 
@@ -59,7 +61,10 @@ func _physics_process(delta: float) -> void:
 		return
 	reload = maxf(0.0, reload - delta)
 	hit_flash = maxf(0.0, hit_flash - delta)
+	track_damage_timer = maxf(0.0, track_damage_timer - delta)
+	gun_damage_timer = maxf(0.0, gun_damage_timer - delta)
 	var desired := Vector3.ZERO
+	var mobility_factor := 0.58 if track_damage_timer > 0.0 else 1.0
 	if player_controlled:
 		# Blitz-style tracked steering: left stick controls throttle and hull rotation,
 		# rather than allowing the tank to slide sideways like a character.
@@ -72,7 +77,7 @@ func _physics_process(delta: float) -> void:
 		if absf(steering) > 0.025:
 			rotation.y += steering * delta * 1.55 * steering_factor
 		var forward := -global_transform.basis.z
-		desired = forward * throttle * move_speed
+		desired = forward * throttle * move_speed * mobility_factor
 		# Counter-steer braking makes the tank settle instead of sliding on release.
 		if absf(throttle) < 0.04:
 			desired = Vector3.ZERO
@@ -86,15 +91,15 @@ func _physics_process(delta: float) -> void:
 			var objective_offset := capture_goal - global_position
 			objective_offset.y = 0.0
 			if objective_offset.length() > 9.0:
-				desired = objective_offset.normalized() * move_speed
+				desired = objective_offset.normalized() * move_speed * mobility_factor
 			else:
 				desired = Vector3.ZERO
 		elif distance > 29.0:
-			desired = toward * move_speed
+			desired = toward * move_speed * mobility_factor
 		elif distance < 15.0:
-			desired = -toward * move_speed * 0.42
+			desired = -toward * move_speed * 0.42 * mobility_factor
 		else:
-			desired = toward.rotated(Vector3.UP, 0.72) * move_speed * 0.52
+			desired = toward.rotated(Vector3.UP, 0.72) * move_speed * 0.52 * mobility_factor
 		if distance < 88.0 and reload <= 0.0:
 			_fire()
 	var acceleration := move_speed * (4.4 if player_controlled else 3.7)
@@ -121,7 +126,7 @@ func _physics_process(delta: float) -> void:
 func _fire() -> void:
 	if reload > 0.0 or dead:
 		return
-	reload = reload_time
+	reload = reload_time * (1.45 if gun_damage_timer > 0.0 else 1.0)
 	var shell := preload("res://projectile_3d.gd").new()
 	shell.team = team
 	shell.ammo_type = ammo_type
@@ -207,6 +212,11 @@ func take_hit(amount: int, penetration: int, shell_direction: Vector3, incoming_
 		final_damage = int(float(amount) * 1.12)
 	hp = maxi(0, hp - final_damage)
 	hit_flash = 0.22
+	# Penetrating hits can damage running gear or the gun, changing handling.
+	if randf() < 0.14:
+		track_damage_timer = 4.0
+	elif randf() < 0.12:
+		gun_damage_timer = 5.0
 	if hp <= 0:
 		dead = true
 		destroyed.emit(self)
