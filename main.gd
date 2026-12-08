@@ -299,7 +299,7 @@ func _make_arena() -> void:
 		_add_terrain_hill(Vector3(0, -0.18, -52), 13.0, 3.5)
 		_add_terrain_hill(Vector3(0, -0.18, 51), 12.0, 3.0)
 
-	var road_color := ["#55584f", "#655c48", "#77858a"][selected_map]
+	var road_color: String = ["#55584f", "#655c48", "#77858a"][selected_map]
 	_add_flat(Vector3(0, -0.005, 0), Vector3(13, 0.05, 150), road_color)
 	_add_flat(Vector3(-31, -0.005, 0), Vector3(5.5, 0.05, 150), "#696754" if selected_map != 2 else "#879397")
 	_add_flat(Vector3(32, -0.005, 0), Vector3(5.5, 0.05, 150), "#696754" if selected_map != 2 else "#879397")
