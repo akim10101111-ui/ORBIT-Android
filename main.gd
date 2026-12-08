@@ -297,19 +297,20 @@ func _make_arena() -> void:
 
 	# Each battlefield has its own terrain profile, cover layout and visual palette.
 	if selected_map == 0:
-		_add_terrain_hill(Vector3(-48, -0.18, -12), 13.0, 3.0)
-		_add_terrain_hill(Vector3(47, -0.18, 18), 14.0, 3.6)
-		_add_terrain_hill(Vector3(0, -0.18, -49), 11.0, 2.4)
-		_add_terrain_hill(Vector3(0, -0.18, 48), 10.0, 1.8)
+		_add_terrain_hill(Vector3(-55, -0.18, -8), 12.0, 3.0)
+		_add_terrain_hill(Vector3(55, -0.18, 8), 12.0, 3.6)
+		_add_terrain_hill(Vector3(0, -0.18, -58), 8.0, 2.4)
+		_add_terrain_hill(Vector3(0, -0.18, 58), 8.0, 1.8)
 	elif selected_map == 1:
-		_add_terrain_hill(Vector3(-46, -0.18, -38), 16.0, 2.0)
-		_add_terrain_hill(Vector3(45, -0.18, 39), 17.0, 2.3)
-		_add_terrain_hill(Vector3(-48, -0.18, 42), 11.0, 1.4)
+		_add_terrain_hill(Vector3(-55, -0.18, -18), 14.0, 2.0)
+		_add_terrain_hill(Vector3(55, -0.18, 18), 14.0, 2.3)
+		_add_terrain_hill(Vector3(-55, -0.18, 48), 10.0, 1.4)
+		_add_terrain_hill(Vector3(55, -0.18, -48), 10.0, 1.4)
 	else:
-		_add_terrain_hill(Vector3(-48, -0.18, -18), 18.0, 5.4)
-		_add_terrain_hill(Vector3(48, -0.18, 22), 19.0, 6.0)
-		_add_terrain_hill(Vector3(0, -0.18, -52), 13.0, 3.5)
-		_add_terrain_hill(Vector3(0, -0.18, 51), 12.0, 3.0)
+		_add_terrain_hill(Vector3(-55, -0.18, -12), 16.0, 5.4)
+		_add_terrain_hill(Vector3(55, -0.18, 12), 16.0, 6.0)
+		_add_terrain_hill(Vector3(-55, -0.18, 48), 12.0, 3.5)
+		_add_terrain_hill(Vector3(55, -0.18, -48), 12.0, 3.0)
 
 	var road_color: String = ["#55584f", "#655c48", "#77858a"][selected_map]
 	_add_flat(Vector3(0, -0.005, 0), Vector3(13, 0.05, 150), road_color)
@@ -338,12 +339,12 @@ func _make_arena() -> void:
 		_add_container(Vector3(-49, 1.3, 43), Color("#667453"))
 	elif selected_map == 1:
 		# Eastern village: staggered houses, courtyards, fences and barn cover.
-		_add_building(Vector3(-31, 1.7, -27), Vector3(10, 3.5, 9), "#8a765c")
-		_add_building(Vector3(27, 1.8, -34), Vector3(11, 3.7, 10), "#81745e")
-		_add_building(Vector3(-36, 1.7, 31), Vector3(10, 3.5, 9), "#8c8069")
-		_add_building(Vector3(34, 1.9, 29), Vector3(12, 3.9, 10), "#796d59")
-		_add_building(Vector3(-7, 1.5, -48), Vector3(8, 3.1, 8), "#88745a")
-		_add_building(Vector3(11, 1.5, 47), Vector3(8, 3.1, 8), "#8a7b62")
+		_add_building(Vector3(-50, 1.7, -45), Vector3(10, 3.5, 9), "#8a765c")
+		_add_building(Vector3(50, 1.8, -45), Vector3(11, 3.7, 10), "#81745e")
+		_add_building(Vector3(-50, 1.7, 45), Vector3(10, 3.5, 9), "#8c8069")
+		_add_building(Vector3(50, 1.9, 45), Vector3(12, 3.9, 10), "#796d59")
+		_add_building(Vector3(-13, 1.5, -61), Vector3(8, 3.1, 8), "#88745a")
+		_add_building(Vector3(13, 1.5, 61), Vector3(8, 3.1, 8), "#8a7b62")
 		for z in [-22.0, 22.0]:
 			_add_cover(Vector3(-19, 0.55, z), Vector3(12, 1.1, 0.35), "#75624b")
 			_add_cover(Vector3(20, 0.55, z), Vector3(12, 1.1, 0.35), "#75624b")
@@ -353,10 +354,10 @@ func _make_arena() -> void:
 		_add_container(Vector3(50, 1.3, 0), Color("#6a7255"))
 	else:
 		# Frozen pass: narrow rock corridors, reinforced bunkers and ice barriers.
-		_add_building(Vector3(-30, 2.0, -30), Vector3(14, 4.2, 10), "#89979b")
-		_add_building(Vector3(31, 2.1, -32), Vector3(13, 4.4, 11), "#87959b")
-		_add_building(Vector3(-34, 2.0, 32), Vector3(13, 4.0, 10), "#7f8e94")
-		_add_building(Vector3(34, 2.1, 31), Vector3(14, 4.2, 10), "#8c999d")
+		_add_building(Vector3(-57, 2.0, -45), Vector3(14, 4.2, 10), "#89979b")
+		_add_building(Vector3(57, 2.1, -45), Vector3(13, 4.4, 11), "#87959b")
+		_add_building(Vector3(-57, 2.0, 45), Vector3(13, 4.0, 10), "#7f8e94")
+		_add_building(Vector3(57, 2.1, 45), Vector3(14, 4.2, 10), "#8c999d")
 		_add_cover(Vector3(-10, 1.0, -39), Vector3(12, 2.0, 2), "#9caaad")
 		_add_cover(Vector3(12, 1.0, -12), Vector3(10, 2.0, 2), "#aab6b8")
 		_add_cover(Vector3(-12, 1.0, 16), Vector3(10, 2.0, 2), "#9caaad")
