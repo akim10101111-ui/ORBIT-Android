@@ -37,6 +37,10 @@ var right_track_speed := 0.0
 var hull_yaw_velocity := 0.0
 var engine_load := 0.0
 var suspension_phase := 0.0
+var engine_audio_player: AudioStreamPlayer3D
+var cannon_audio_player: AudioStreamPlayer3D
+static var engine_loop_stream: AudioStreamWAV
+static var cannon_shot_stream: AudioStreamWAV
 
 func _ready() -> void:
 	max_hp = maxi(max_hp, hp)
@@ -51,6 +55,67 @@ func _ready() -> void:
 	c.position.y = 0.92
 	add_child(c)
 	_build_vehicle()
+	_setup_vehicle_audio()
+
+func _setup_vehicle_audio() -> void:
+	if engine_loop_stream == null:
+		engine_loop_stream = _make_engine_loop()
+	if cannon_shot_stream == null:
+		cannon_shot_stream = _make_cannon_shot()
+	engine_audio_player = AudioStreamPlayer3D.new()
+	engine_audio_player.stream = engine_loop_stream
+	engine_audio_player.volume_db = -25.0 if player_controlled else -31.0
+	engine_audio_player.max_distance = 74.0
+	engine_audio_player.unit_size = 12.0
+	engine_audio_player.bus = "Master"
+	add_child(engine_audio_player)
+	engine_audio_player.play()
+	cannon_audio_player = AudioStreamPlayer3D.new()
+	cannon_audio_player.stream = cannon_shot_stream
+	cannon_audio_player.volume_db = -8.0
+	cannon_audio_player.max_distance = 110.0
+	cannon_audio_player.unit_size = 18.0
+	add_child(cannon_audio_player)
+
+func _make_engine_loop() -> AudioStreamWAV:
+	const SAMPLE_RATE := 22050
+	const SAMPLE_COUNT := 22050
+	var bytes := PackedByteArray()
+	bytes.resize(SAMPLE_COUNT * 2)
+	for i in range(SAMPLE_COUNT):
+		var phase := TAU * float(i) / float(SAMPLE_RATE)
+		var sample := sin(phase * 43.0) * 0.19 + sin(phase * 86.0) * 0.10 + sin(phase * 129.0) * 0.045
+		sample *= 0.78 + 0.22 * sin(phase * 2.0)
+		bytes.encode_s16(i * 2, int(clampf(sample, -0.8, 0.8) * 32767.0))
+	var stream := AudioStreamWAV.new()
+	stream.format = AudioStreamWAV.FORMAT_16_BITS
+	stream.mix_rate = SAMPLE_RATE
+	stream.stereo = false
+	stream.data = bytes
+	stream.loop_mode = AudioStreamWAV.LOOP_FORWARD
+	stream.loop_begin = 0
+	stream.loop_end = SAMPLE_COUNT
+	return stream
+
+func _make_cannon_shot() -> AudioStreamWAV:
+	const SAMPLE_RATE := 22050
+	const SAMPLE_COUNT := 13230
+	var bytes := PackedByteArray()
+	bytes.resize(SAMPLE_COUNT * 2)
+	for i in range(SAMPLE_COUNT):
+		var time := float(i) / float(SAMPLE_RATE)
+		var envelope := exp(-time * 8.5)
+		var low_boom := sin(TAU * (58.0 - time * 24.0) * time)
+		var crack := sin(TAU * 930.0 * time) * exp(-time * 34.0)
+		var grit := sin(TAU * 1730.0 * time + sin(TAU * 47.0 * time)) * exp(-time * 13.0)
+		var sample := (low_boom * 0.62 + crack * 0.21 + grit * 0.13) * envelope
+		bytes.encode_s16(i * 2, int(clampf(sample, -0.95, 0.95) * 32767.0))
+	var stream := AudioStreamWAV.new()
+	stream.format = AudioStreamWAV.FORMAT_16_BITS
+	stream.mix_rate = SAMPLE_RATE
+	stream.stereo = false
+	stream.data = bytes
+	return stream
 
 func set_move_input(value: Vector2) -> void:
 	move_input = value.limit_length(1.0)
@@ -155,6 +220,9 @@ func _physics_process(delta: float) -> void:
 	move_and_slide()
 
 	var horizontal_speed := Vector2(velocity.x, velocity.z).length()
+	if is_instance_valid(engine_audio_player):
+		engine_audio_player.pitch_scale = clampf(0.78 + engine_load * 0.62 + horizontal_speed * 0.012, 0.72, 1.65)
+		engine_audio_player.volume_db = (-26.0 if player_controlled else -33.0) + engine_load * 4.0
 	if horizontal_speed > 0.08:
 		var wheel_speed := velocity.dot(-global_transform.basis.z) * delta / 0.34
 		for wheel in running_wheels:
@@ -173,6 +241,8 @@ func _fire() -> void:
 	if reload > 0.0 or dead:
 		return
 	reload = reload_time * (1.45 if gun_damage_timer > 0.0 else 1.0)
+	if is_instance_valid(cannon_audio_player):
+		cannon_audio_player.play()
 	var shell := preload("res://projectile_3d.gd").new()
 	shell.team = team
 	shell.ammo_type = ammo_type
@@ -277,6 +347,8 @@ func take_hit(amount: int, penetration: int, shell_direction: Vector3, incoming_
 		gun_damage_timer = 5.0
 	if hp <= 0:
 		dead = true
+		if is_instance_valid(engine_audio_player):
+			engine_audio_player.stop()
 		destroyed.emit(self)
 		queue_free()
 	return true
