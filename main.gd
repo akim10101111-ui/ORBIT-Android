@@ -307,7 +307,7 @@ func _spawn_player() -> void:
 	player.reload_time = float(stats["reload"])
 	player.shot_damage = int(stats["damage"])
 	player.armor_multiplier = float(stats["armor"])
-	player.position = Vector3(0, 0, 45)
+	player.position = Vector3.ZERO if in_garage else Vector3(0, 0, 45)
 	player.destroyed.connect(_on_player_destroyed)
 	add_child(player)
 
@@ -753,7 +753,7 @@ func _make_hud() -> void:
 	joystick_control.position = Vector2(34, 500)
 	joystick_control.size = Vector2(184, 184)
 	battle_ui.add_child(joystick_control)
-	joystick_control.movement_changed.connect(func(value: Vector2): move_vector = value)
+	joystick_control.connect("movement_changed", func(value: Vector2): move_vector = value)
 	var ammo_panel := _panel(battle_ui, Vector2(908, 497), Vector2(340, 48), "#121a1d", "#728078")
 	var ap_button := _button(ammo_panel, "AP", Vector2(5, 4), Vector2(100, 40), "#455e47")
 	ap_button.add_theme_font_size_override("font_size", 14)
