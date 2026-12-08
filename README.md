@@ -24,5 +24,7 @@ A third-person 3D armored combat game for Android, built with Godot 4.3 and the 
 GitHub Actions installs Godot 4.3, Android SDK platform 34 and Java 17, runs project import and a real OpenGL runtime smoke test under Xvfb, then exports a debug-signed ARM64 APK as the TankFrontier-3D-Android artifact.
 Android ETC2/ASTC texture import is enabled in project.godot.
 
+A persistent debug-only signing key is stored under ci/ so test APKs keep the same certificate across builds. It is not a production release key; replace it with a private release keystore before publishing.
+
 ## Scope
 This is an offline single-player 7v7 bot-battle prototype/vertical slice. It does not yet include online matchmaking, player-vs-player servers, a full historical vehicle tech tree, licensed World of Tanks Blitz models, or the full content scale of World of Tanks Blitz.
