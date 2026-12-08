@@ -177,8 +177,9 @@ func _process(delta: float) -> void:
 			var visible_contacts: Array[Tank] = []
 			if is_instance_valid(player) and not player.dead:
 				for hostile in enemies:
-					if is_instance_valid(hostile) and not hostile.dead:
-						var range_limit := 64.0 if hostile.velocity.length() < 1.0 else 82.0
+					if not is_instance_valid(hostile) or hostile.dead or hostile.is_queued_for_deletion():
+						continue
+					var range_limit := 64.0 if hostile.velocity.length() < 1.0 else 82.0
 					if player.global_position.distance_to(hostile.global_position) <= range_limit and _has_line_of_sight(player, hostile):
 						visible_contacts.append(hostile)
 			radar_control.set_units(player if is_instance_valid(player) else null, allies, visible_contacts)
