@@ -19,3 +19,10 @@ The models are included from the MIT-licensed PanzerWar repository. Keep this no
 - Kenney Nature Kit 2.1 — CC0 1.0; used for trees, rocks, shrubs, fences and stumps. Source: https://kenney.nl/assets/nature-kit
 - Kenney Factory Kit 3.0 — CC0 1.0; used for industrial cranes, machinery, pipes and conveyor props. Source: https://kenney.nl/assets/factory-kit
 - License files are downloaded into `assets/world/nature/` and `assets/world/factory/` by `scripts/fetch_game_assets.sh` during CI builds.
+
+
+## Poly Haven ground and terrain PBR library
+
+- 18 2K PBR material sets from Poly Haven, mirrored by `zuujis-cc0/polyhaven-textures-ground-and-terrain-4` and dedicated to the public domain under CC0 1.0.
+- The build verifies SHA-256 hashes against the mirror manifest and packages the original JPEG maps in `assets/terrain_pbr_library.zip` so the full terrain material library ships inside the Android APK.
+- License: `LICENSES/PolyHaven-CC0-1.0.txt`. Source: https://github.com/zuujis-cc0/polyhaven-textures-ground-and-terrain-4
