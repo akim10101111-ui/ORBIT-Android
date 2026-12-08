@@ -65,11 +65,15 @@ func _physics_process(delta: float) -> void:
 		var input_value := move_input if move_input.length() > 0.05 else keyboard
 		var throttle := -input_value.y
 		var steering := input_value.x
-		if absf(steering) > 0.04:
-			var steering_factor := 0.42 + absf(throttle) * 0.58
-			rotation.y += steering * delta * 1.85 * steering_factor
+		# Pivot-turn at low speed; moving turns are softer, like tracked vehicles.
+		var steering_factor := 0.30 + absf(throttle) * 0.70
+		if absf(steering) > 0.025:
+			rotation.y += steering * delta * 1.55 * steering_factor
 		var forward := -global_transform.basis.z
 		desired = forward * throttle * move_speed
+		# Counter-steer braking makes the tank settle instead of sliding on release.
+		if absf(throttle) < 0.04:
+			desired = Vector3.ZERO
 	elif is_instance_valid(target):
 		var offset := target.global_position - global_position
 		offset.y = 0.0
@@ -89,9 +93,13 @@ func _physics_process(delta: float) -> void:
 	velocity.z = move_toward(velocity.z, desired.z, acceleration * delta)
 	velocity.y -= 24.0 * delta
 	move_and_slide()
-	var horizontal := Vector3(velocity.x, 0, velocity.z)
-	if horizontal.length() > 0.6:
-		rotation.y = lerp_angle(rotation.y, atan2(horizontal.x, -horizontal.z), minf(1.0, delta * 4.2))
+	# Player hull heading is controlled by track steering above. Do not overwrite
+	# the steering input with velocity-facing rotation (that caused sideways drift).
+	# AI vehicles turn toward their actual travel vector independently.
+	var horizontal := Vector3(velocity.x, 0.0, velocity.z)
+	if not player_controlled and horizontal.length() > 0.6:
+		var travel_heading := atan2(horizontal.x, -horizontal.z)
+		rotation.y = lerp_angle(rotation.y, travel_heading, minf(1.0, delta * 2.8))
 	if is_instance_valid(turret_pivot):
 		var aim_horizontal := Vector3(aim_direction.x, 0.0, aim_direction.z)
 		if aim_horizontal.length() > 0.05:
