@@ -1042,7 +1042,11 @@ func _show_garage_section(section: int) -> void:
 	)
 	match section:
 		1:
-			var mission_status := "ВЫПОЛНЕНО  •  НАГРАДА ПОЛУЧЕНА" if mission_claimed else "ПРОГРЕСС ТЕКУЩЕГО БОЯ: %d / 3" % mini(kills, 3)
+			var mission_status := ""
+			if mission_claimed:
+				mission_status = "ВЫПОЛНЕНО  •  НАГРАДА ПОЛУЧЕНА"
+			else:
+				mission_status = "ПРОГРЕСС ТЕКУЩЕГО БОЯ: %d / 3" % mini(kills, 3)
 			var mission := _label("БОЕВОЕ ЗАДАНИЕ\nУничтожь 3 вражеских танка за один бой.\nНаграда: 600 кредитов и 250 опыта.\n\n%s\n\nПобеда в режиме 7 на 7 приносит дополнительные награды." % mission_status, 17, "#d5dfd1")
 			mission.position = Vector2(38, 104)
 			mission.size = Vector2(670, 190)
