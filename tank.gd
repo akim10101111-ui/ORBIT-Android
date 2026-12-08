@@ -84,12 +84,12 @@ func _physics_process(delta: float) -> void:
 	if horizontal.length() > 0.6:
 		rotation.y = lerp_angle(rotation.y, atan2(horizontal.x, -horizontal.z), minf(1.0, delta * 4.2))
 	if is_instance_valid(turret_pivot):
-		var horizontal := Vector3(aim_direction.x, 0.0, aim_direction.z)
-		if horizontal.length() > 0.05:
-			var yaw := atan2(horizontal.x, -horizontal.z)
+		var aim_horizontal := Vector3(aim_direction.x, 0.0, aim_direction.z)
+		if aim_horizontal.length() > 0.05:
+			var yaw := atan2(aim_horizontal.x, -aim_horizontal.z)
 			turret_pivot.rotation.y = turret_rest_rotation.y + wrapf(yaw - rotation.y, -PI, PI)
 		if is_instance_valid(gun_pivot):
-			var elevation := atan2(aim_direction.y, maxf(horizontal.length(), 0.05))
+			var elevation := atan2(aim_direction.y, maxf(aim_horizontal.length(), 0.05))
 			gun_pivot.rotation.x = gun_rest_rotation.x + clampf(elevation, deg_to_rad(-12.0), deg_to_rad(20.0))
 
 func _fire() -> void:
@@ -172,12 +172,18 @@ func _build_vehicle() -> void:
 		"res://assets/vehicles/kv2.fbx"
 	]
 	var model_resource: Resource = load(model_paths[clampi(tank_style, 0, 2)])
+	if model_resource == null:
+		push_error("Unable to load imported vehicle scene: " + model_paths[clampi(tank_style, 0, 2)])
+		_build_fallback_vehicle()
+		return
 	if model_resource is PackedScene:
 		visual_root = (model_resource as PackedScene).instantiate() as Node3D
 		if is_instance_valid(visual_root):
 			visual_root.name = "ImportedVehicle"
 			add_child(visual_root)
 			turret_pivot = visual_root.find_child("Turret", true, false) as Node3D
+			if not is_instance_valid(turret_pivot):
+				turret_pivot = visual_root.find_child("gunRoot", true, false) as Node3D
 			gun_pivot = visual_root.find_child("Gun", true, false) as Node3D
 			if is_instance_valid(turret_pivot):
 				turret_rest_rotation = turret_pivot.rotation
@@ -196,7 +202,7 @@ func _build_vehicle() -> void:
 			_apply_vehicle_materials(visual_root)
 			if is_instance_valid(turret_pivot):
 				return
-			push_warning("Imported tank model has no Turret node; using procedural fallback")
+			push_error("Imported tank model has no rotating turret node: " + model_paths[clampi(tank_style, 0, 2)])
 			visual_root.queue_free()
 			visual_root = null
 	_build_fallback_vehicle()
