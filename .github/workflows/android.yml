@@ -1,0 +1,25 @@
+name: Build Tank Frontier Android APK
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+jobs:
+  export:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Export Android APK with Godot
+        uses: barichello/godot-ci@v4.3.0
+        with:
+          godot-version: 4.3
+          export-release: true
+          export-templates: true
+          android: true
+          cache: true
+      - name: Upload APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: TankFrontier-Android
+          path: build/*.apk
+          if-no-files-found: error
+          retention-days: 14
