@@ -50,6 +50,7 @@ var engine_upgrade_button: Button
 var armor_upgrade_button: Button
 var gun_upgrade_button: Button
 var garage_section_overlay: ColorRect
+var tank_choice_buttons: Array[Button] = []
 var capture_points: Array[Dictionary] = []
 var capture_scores := [0, 0]
 var capture_tick := 0.0
@@ -124,6 +125,7 @@ func _finish_hangar_loading() -> void:
 func _process(delta: float) -> void:
 	if in_garage and is_instance_valid(player) and not game_over:
 		player.rotation.y += delta * 0.12
+		_update_camera(delta)
 	if game_over:
 		return
 	if not paused:
@@ -812,83 +814,90 @@ func _garage_box(pos: Vector3, size: Vector3, color: String) -> void:
 func _make_garage() -> void:
 	garage_screen = ColorRect.new()
 	garage_screen.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	garage_screen.color = Color(0.018, 0.03, 0.032, 0.34)
+	garage_screen.color = Color(0.012, 0.02, 0.023, 0.24)
 	garage_screen.mouse_filter = Control.MOUSE_FILTER_STOP
 	ui_root.add_child(garage_screen)
 
-	var top := _panel(garage_screen, Vector2(18, 14), Vector2(1244, 64), "#182326", "#76847a")
-	var brand := _label("TANK FRONTIER", 23, "#f2ead8")
-	brand.position = Vector2(20, 6)
-	brand.size = Vector2(250, 28)
+	# Clean command-centre layout: the 3D vehicle remains the hero of the screen.
+	var top := _panel(garage_screen, Vector2(18, 14), Vector2(1244, 66), "#10191c", "#465a55")
+	var brand := _label("TANK FRONTIER", 24, "#f2f0e7")
+	brand.position = Vector2(22, 5)
+	brand.size = Vector2(270, 30)
 	top.add_child(brand)
-	var edition := _label("ARMORED VEHICLE COMMAND  /  GARAGE", 10, "#aebbb0")
-	edition.position = Vector2(22, 36)
-	edition.size = Vector2(320, 18)
+	var edition := _label("БРОНЕВОЙ АНГАР  /  КОМАНДНЫЙ ЦЕНТР", 10, "#9eafa5")
+	edition.position = Vector2(24, 37)
+	edition.size = Vector2(340, 18)
 	top.add_child(edition)
-	garage_wallet = _label("", 15, "#e7c77f")
+	garage_wallet = _label("", 15, "#e5c27b")
 	garage_wallet.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
-	garage_wallet.position = Vector2(670, 13)
-	garage_wallet.size = Vector2(540, 36)
+	garage_wallet.position = Vector2(700, 13)
+	garage_wallet.size = Vector2(510, 38)
 	top.add_child(garage_wallet)
 
-	var nav := _panel(garage_screen, Vector2(18, 94), Vector2(168, 540), "#172225", "#64736a")
-	var nav_title := _label("COMMAND", 12, "#cbb587")
-	nav_title.position = Vector2(18, 14)
-	nav_title.size = Vector2(130, 28)
+	var nav := _panel(garage_screen, Vector2(18, 94), Vector2(164, 540), "#10191c", "#344944")
+	var nav_title := _label("НАВИГАЦИЯ", 10, "#b5a477")
+	nav_title.position = Vector2(18, 12)
+	nav_title.size = Vector2(128, 24)
 	nav.add_child(nav_title)
-	var nav_items := ["ГАРАЖ", "ЗАДАЧИ", "ТЕХНИКА", "ДЕРЕВО", "АРСЕНАЛ"]
+	var nav_items := ["АНГАР", "ЗАДАЧИ", "МАШИНЫ", "ИССЛЕДОВАНИЯ", "АРСЕНАЛ"]
 	for i in range(nav_items.size()):
-		var nav_button := _button(nav, nav_items[i], Vector2(12, 54 + i * 68), Vector2(144, 52), "#34423e" if i == 0 else "#263336")
-		nav_button.add_theme_font_size_override("font_size", 13)
+		var nav_button := _button(nav, nav_items[i], Vector2(10, 48 + i * 66), Vector2(144, 52), "#263b35" if i == 0 else "#1b292b")
+		nav_button.add_theme_font_size_override("font_size", 12)
 		nav_button.pressed.connect(_show_garage_section.bind(i))
 
-	var info_panel := _panel(garage_screen, Vector2(920, 94), Vector2(342, 540), "#172225", "#89917d")
-	var heading := _label("SELECTED VEHICLE", 12, "#c7b184")
-	heading.position = Vector2(20, 12)
-	heading.size = Vector2(300, 24)
-	info_panel.add_child(heading)
-	garage_info = _label("", 14, "#e9eadf")
-	garage_info.position = Vector2(20, 44)
-	garage_info.size = Vector2(300, 112)
+	# Vehicle information and upgrades are grouped in one readable right rail.
+	var info_panel := _panel(garage_screen, Vector2(930, 94), Vector2(332, 540), "#10191c", "#52635a")
+	var eyebrow := _label("ВЫБРАННАЯ МАШИНА", 10, "#b5a477")
+	eyebrow.position = Vector2(20, 12)
+	eyebrow.size = Vector2(285, 22)
+	info_panel.add_child(eyebrow)
+	garage_info = _label("", 15, "#edf0e8")
+	garage_info.position = Vector2(20, 42)
+	garage_info.size = Vector2(292, 126)
 	garage_info.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	info_panel.add_child(garage_info)
-	var upgrade_title := _label("FIELD UPGRADES  •  LEVEL 5 MAX", 11, "#b8c2b5")
-	upgrade_title.position = Vector2(20, 164)
-	upgrade_title.size = Vector2(300, 26)
+	var divider := ColorRect.new()
+	divider.position = Vector2(20, 174)
+	divider.size = Vector2(292, 1)
+	divider.color = Color("#40524a")
+	info_panel.add_child(divider)
+	var upgrade_title := _label("УЛУЧШЕНИЯ  /  МАКС. УРОВЕНЬ 5", 10, "#b5a477")
+	upgrade_title.position = Vector2(20, 184)
+	upgrade_title.size = Vector2(292, 22)
 	info_panel.add_child(upgrade_title)
-	engine_upgrade_button = _button(info_panel, "", Vector2(18, 197), Vector2(306, 54), "#34483d")
-	engine_upgrade_button.add_theme_font_size_override("font_size", 12)
+	engine_upgrade_button = _button(info_panel, "", Vector2(18, 214), Vector2(296, 48), "#243a31")
+	engine_upgrade_button.add_theme_font_size_override("font_size", 11)
 	engine_upgrade_button.pressed.connect(func(): _buy_upgrade("engine"))
-	armor_upgrade_button = _button(info_panel, "", Vector2(18, 258), Vector2(306, 54), "#4a4435")
-	armor_upgrade_button.add_theme_font_size_override("font_size", 12)
+	armor_upgrade_button = _button(info_panel, "", Vector2(18, 270), Vector2(296, 48), "#3b3528")
+	armor_upgrade_button.add_theme_font_size_override("font_size", 11)
 	armor_upgrade_button.pressed.connect(func(): _buy_upgrade("armor"))
-	gun_upgrade_button = _button(info_panel, "", Vector2(18, 319), Vector2(306, 54), "#414849")
-	gun_upgrade_button.add_theme_font_size_override("font_size", 12)
+	gun_upgrade_button = _button(info_panel, "", Vector2(18, 326), Vector2(296, 48), "#29383b")
+	gun_upgrade_button.add_theme_font_size_override("font_size", 11)
 	gun_upgrade_button.pressed.connect(func(): _buy_upgrade("gun"))
-	var battle := _button(info_panel, "В БОЙ!", Vector2(18, 397), Vector2(306, 76), "#b9df59")
-	battle.add_theme_font_size_override("font_size", 26)
-	battle.add_theme_color_override("font_color", Color("#20291c"))
+	var battle := _button(info_panel, "ВСТУПИТЬ В БОЙ", Vector2(18, 397), Vector2(296, 72), "#c4a15e")
+	battle.add_theme_font_size_override("font_size", 21)
+	battle.add_theme_color_override("font_color", Color("#17201b"))
 	battle.pressed.connect(_start_battle)
-	var note := _label("Одиночный бой против ИИ. Зарабатывай кредиты и опыт за уничтожение техники.", 10, "#aab5aa")
-	note.position = Vector2(20, 485)
-	note.size = Vector2(300, 42)
-	note.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	var note := _label("7 × 7  •  ЗАХВАТ БАЗЫ  •  БОЙ С БОТАМИ", 9, "#91a198")
+	note.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	note.position = Vector2(18, 482)
+	note.size = Vector2(296, 26)
 	info_panel.add_child(note)
 
-	var selection := _panel(garage_screen, Vector2(208, 570), Vector2(690, 64), "#172225", "#748176")
-	var choose_title := _label("КОЛЛЕКЦИЯ ТЕХНИКИ", 11, "#c7b184")
-	choose_title.position = Vector2(12, 2)
-	choose_title.size = Vector2(230, 18)
+	# Vehicle carousel sits below the 3D preview, not on top of the tank.
+	var selection := _panel(garage_screen, Vector2(208, 570), Vector2(700, 64), "#10191c", "#52635a")
+	var choose_title := _label("КОЛЛЕКЦИЯ ТЕХНИКИ", 9, "#b5a477")
+	choose_title.position = Vector2(12, 1)
+	choose_title.size = Vector2(210, 18)
 	selection.add_child(choose_title)
-	var light_button := _button(selection, "T-34-85  •  VI", Vector2(12, 24), Vector2(205, 34), "#455b47")
-	light_button.add_theme_font_size_override("font_size", 12)
-	light_button.pressed.connect(func(): _select_tank(0))
-	var heavy_button := _button(selection, "ИС-2  •  VII", Vector2(235, 24), Vector2(205, 34), "#6e5940")
-	heavy_button.add_theme_font_size_override("font_size", 12)
-	heavy_button.pressed.connect(func(): _select_tank(1))
-	var destroyer_button := _button(selection, "КВ-2  •  VI", Vector2(458, 24), Vector2(220, 34), "#4b5c62")
-	destroyer_button.add_theme_font_size_override("font_size", 12)
-	destroyer_button.pressed.connect(func(): _select_tank(2))
+	tank_choice_buttons.clear()
+	var vehicle_names := ["T-34-85  /  VI", "ИС-2  /  VII", "КВ-2  /  VI"]
+	var vehicle_colors := ["#344b3b", "#594832", "#35464b"]
+	for i in range(3):
+		var choice := _button(selection, vehicle_names[i], Vector2(12 + i * 228, 22), Vector2(216, 36), vehicle_colors[i])
+		choice.add_theme_font_size_override("font_size", 12)
+		choice.pressed.connect(_select_tank.bind(i))
+		tank_choice_buttons.append(choice)
 	_refresh_garage()
 
 func _show_garage_section(section: int) -> void:
@@ -969,17 +978,19 @@ func _select_tank_from_overlay(kind: int) -> void:
 func _refresh_garage() -> void:
 	if not is_instance_valid(garage_wallet):
 		return
-	garage_wallet.text = "CREDITS  %s     •     EXPERIENCE  %s" % [str(credits), str(experience)]
+	garage_wallet.text = "КРЕДИТЫ  %s     •     ОПЫТ  %s" % [str(credits), str(experience)]
 	var stats := _selected_tank_stats()
-	garage_info.text = "%s\n%s\nHULL %d     SPEED %.1f     DAMAGE %d     RELOAD %.2fs" % [
+	garage_info.text = "%s\n%s\n\nПРОЧНОСТЬ     %d\nСКОРОСТЬ       %.1f\nУРОН              %d\nПЕРЕЗАРЯДКА  %.2f с" % [
 		stats["name"], stats["role"], stats["hp"], stats["speed"], stats["damage"], stats["reload"]
 	]
-	engine_upgrade_button.text = "ДВИГАТЕЛЬ  Lv.%d  •  +0.45  •  %d CR" % [engine_level, 500 + engine_level * 350]
-	armor_upgrade_button.text = "БРОНЯ  Lv.%d  •  +110 HP  •  %d CR" % [armor_level, 500 + armor_level * 350]
-	gun_upgrade_button.text = "ОРУДИЕ  Lv.%d  •  +18 DMG  •  %d CR" % [gun_level, 500 + gun_level * 350]
+	engine_upgrade_button.text = "ДВИГАТЕЛЬ  ·  ур. %d  ·  %d CR" % [engine_level, 500 + engine_level * 350]
+	armor_upgrade_button.text = "БРОНЯ  ·  ур. %d  ·  %d CR" % [armor_level, 500 + armor_level * 350]
+	gun_upgrade_button.text = "ОРУДИЕ  ·  ур. %d  ·  %d CR" % [gun_level, 500 + gun_level * 350]
 	engine_upgrade_button.disabled = engine_level >= 5
 	armor_upgrade_button.disabled = armor_level >= 5
 	gun_upgrade_button.disabled = gun_level >= 5
+	for i in range(tank_choice_buttons.size()):
+		tank_choice_buttons[i].text = ["T-34-85  /  VI", "ИС-2  /  VII", "КВ-2  /  VI"][i] + ("   ✓" if i == selected_tank else "")
 
 func _select_tank(kind: int) -> void:
 	selected_tank = clampi(kind, 0, 2)
