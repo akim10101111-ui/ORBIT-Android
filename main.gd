@@ -51,6 +51,7 @@ var armor_upgrade_button: Button
 var gun_upgrade_button: Button
 
 func _ready() -> void:
+	process_mode = Node.PROCESS_MODE_ALWAYS
 	randomize()
 	_load_profile()
 	_make_environment()
@@ -58,10 +59,12 @@ func _ready() -> void:
 	_make_garage_environment()
 	arena_root.visible = false
 	_spawn_player()
+	player.position = Vector3.ZERO
 	_make_camera()
 	_make_hud()
 	_make_garage()
 	in_garage = true
+	paused = true
 	get_tree().paused = true
 
 func _process(delta: float) -> void:
@@ -131,7 +134,8 @@ func _input(event: InputEvent) -> void:
 		aim_yaw_offset = wrapf(aim_yaw_offset - event.relative.x * 0.0065, -PI, PI)
 		aim_pitch_offset = clampf(aim_pitch_offset - event.relative.y * 0.0042, deg_to_rad(-12.0), deg_to_rad(20.0))
 	elif event is InputEventMouseMotion and Input.is_mouse_button_pressed(MOUSE_BUTTON_RIGHT):
-		aim_yaw_offset = clampf(aim_yaw_offset - event.relative.x * 0.0045, -1.35, 1.35)
+		aim_yaw_offset = wrapf(aim_yaw_offset - event.relative.x * 0.0045, -PI, PI)
+		aim_pitch_offset = clampf(aim_pitch_offset - event.relative.y * 0.0035, deg_to_rad(-12.0), deg_to_rad(20.0))
 	elif event is InputEventKey and event.pressed and event.keycode == KEY_ESCAPE:
 		_toggle_pause()
 
@@ -292,6 +296,7 @@ func _mat(color: Variant, roughness: float = 0.82) -> StandardMaterial3D:
 func _spawn_player() -> void:
 	var stats := _selected_tank_stats()
 	player = TankScript.new()
+	player.process_mode = Node.PROCESS_MODE_PAUSABLE
 	player.player_controlled = true
 	player.team = 0
 	player.tank_name = str(stats["name"])
@@ -327,8 +332,9 @@ func _start_wave() -> void:
 
 func _spawn_ally(index: int, pos: Vector3) -> void:
 	var ally: Tank = TankScript.new()
+	ally.process_mode = Node.PROCESS_MODE_PAUSABLE
 	ally.team = 0
-	ally.tank_name = ["M-02 SCOUT", "H-03 GUARDIAN", "D-04 SUPPORT"][index % 3]
+	ally.tank_name = ["T-34-85", "ИС-2", "КВ-2"][index % 3]
 	ally.tank_style = index % 3
 	ally.position = pos
 	ally.hp = [520, 920, 640][index % 3]
@@ -345,11 +351,12 @@ func _spawn_enemy(index: int, pos: Vector3) -> void:
 	if game_over:
 		return
 	var enemy: Tank = TankScript.new()
+	enemy.process_mode = Node.PROCESS_MODE_PAUSABLE
 	enemy.team = 1
 	enemy.target = player
 	enemy.position = pos
 	enemy.tank_style = index % 3
-	enemy.tank_name = ["T-34 SCOUT", "KV-2 HEAVY", "SU-76 HUNTER"][index % 3]
+	enemy.tank_name = ["T-34-85", "ИС-2", "КВ-2"][index % 3]
 	if enemy.tank_style == 0:
 		enemy.hp = 390 + wave * 20
 		enemy.move_speed = 10.4
@@ -435,15 +442,15 @@ func _selected_tank_stats() -> Dictionary:
 	var stats := {}
 	match selected_tank:
 		0:
-			stats = {"name": "M-01 VANGUARD", "hp": 780, "speed": 12.5, "reload": 0.82, "damage": 145, "role": "LIGHT TANK  •  FAST FLANKER"}
+			stats = {"name": "T-34-85", "hp": 780, "speed": 12.5, "reload": 0.82, "damage": 145, "role": "СРЕДНИЙ ТАНК  •  МОБИЛЬНАЯ ПОДДЕРЖКА"}
 		1:
-			stats = {"name": "H-07 IRONCLAD", "hp": 1300, "speed": 8.8, "reload": 1.55, "damage": 220, "role": "HEAVY TANK  •  FRONTLINE ARMOR"}
+			stats = {"name": "ИС-2", "hp": 1300, "speed": 8.8, "reload": 1.55, "damage": 220, "role": "ТЯЖЁЛЫЙ ТАНК  •  БРОНЯ И ПРОРЫВ"}
 		2:
-			stats = {"name": "D-12 SHARPSHOT", "hp": 650, "speed": 11.3, "reload": 1.9, "damage": 310, "role": "TANK DESTROYER  •  HIGH ALPHA"}
+			stats = {"name": "КВ-2", "hp": 1120, "speed": 7.8, "reload": 2.2, "damage": 310, "role": "ТЯЖЁЛЫЙ ШТУРМОВОЙ  •  МОЩНОЕ ОРУДИЕ"}
 	stats["hp"] = int(stats["hp"]) + armor_level * 110
 	stats["speed"] = float(stats["speed"]) + engine_level * 0.45
 	stats["damage"] = int(stats["damage"]) + gun_level * 18
-	stats["armor"] = [0.95, 1.38, 0.88][selected_tank] * (1.0 + armor_level * 0.1)
+	stats["armor"] = [0.95, 1.38, 1.24][selected_tank] * (1.0 + armor_level * 0.1)
 	stats["reload"] = maxf(0.55, float(stats["reload"]) - gun_level * 0.055)
 	return stats
 
@@ -607,9 +614,9 @@ func _refresh_garage() -> void:
 	garage_info.text = "%s\n%s\nHULL %d     SPEED %.1f     DAMAGE %d     RELOAD %.2fs" % [
 		stats["name"], stats["role"], stats["hp"], stats["speed"], stats["damage"], stats["reload"]
 	]
-	engine_upgrade_button.text = "ENGINE  Lv.%d\n+0.45 SPEED\nCOST %d" % [engine_level, 500 + engine_level * 350]
-	armor_upgrade_button.text = "ARMOR  Lv.%d\n+110 HULL\nCOST %d" % [armor_level, 500 + armor_level * 350]
-	gun_upgrade_button.text = "GUN  Lv.%d\n+18 DAMAGE\nCOST %d" % [gun_level, 500 + gun_level * 350]
+	engine_upgrade_button.text = "ДВИГАТЕЛЬ  Lv.%d  •  +0.45  •  %d CR" % [engine_level, 500 + engine_level * 350]
+	armor_upgrade_button.text = "БРОНЯ  Lv.%d  •  +110 HP  •  %d CR" % [armor_level, 500 + armor_level * 350]
+	gun_upgrade_button.text = "ОРУДИЕ  Lv.%d  •  +18 DMG  •  %d CR" % [gun_level, 500 + gun_level * 350]
 	engine_upgrade_button.disabled = engine_level >= 5
 	armor_upgrade_button.disabled = armor_level >= 5
 	gun_upgrade_button.disabled = gun_level >= 5
