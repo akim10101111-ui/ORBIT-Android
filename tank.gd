@@ -225,11 +225,16 @@ func _physics_process(delta: float) -> void:
 	if is_instance_valid(engine_audio_player):
 		engine_audio_player.pitch_scale = clampf(0.78 + engine_load * 0.62 + horizontal_speed * 0.012, 0.72, 1.65)
 		engine_audio_player.volume_db = (-26.0 if player_controlled else -33.0) + engine_load * 4.0
-	if horizontal_speed > 0.08:
-		var wheel_speed := velocity.dot(-global_transform.basis.z) * delta / 0.34
+	var track_motion := maxf(absf(left_track_speed), absf(right_track_speed)) if player_controlled else horizontal_speed
+	if track_motion > 0.08:
+		var forward_wheel_speed := velocity.dot(-global_transform.basis.z)
 		for wheel in running_wheels:
 			if is_instance_valid(wheel):
-				wheel.rotation.x += wheel_speed
+				var wheel_speed := forward_wheel_speed
+				if player_controlled:
+					var wheel_side := to_local(wheel.global_position).x
+					wheel_speed = left_track_speed if wheel_side < 0.0 else right_track_speed
+				wheel.rotation.x += wheel_speed * delta / 0.34
 	if is_instance_valid(turret_pivot):
 		var aim_horizontal := Vector3(aim_direction.x, 0.0, aim_direction.z)
 		if aim_horizontal.length() > 0.05:
