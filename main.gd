@@ -683,7 +683,7 @@ func _update_camera(delta: float) -> void:
 		return
 	if in_garage and is_instance_valid(player):
 		var garage_focus := player.global_position + Vector3(0, 1.45, 0)
-		var garage_view := player.global_position + Vector3(10.5, 5.4, 8.5)
+		var garage_view := player.global_position + Vector3(10.5, 5.4, -8.5)
 		camera.global_position = camera.global_position.lerp(garage_view, clampf(delta * 2.2, 0.0, 1.0))
 		camera.look_at(garage_focus, Vector3.UP)
 		return
