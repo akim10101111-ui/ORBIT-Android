@@ -28,6 +28,7 @@ var armor_multiplier := 1.0
 var ammo_type := 0
 var track_damage_timer := 0.0
 var gun_damage_timer := 0.0
+var running_wheels: Array[Node3D] = []
 var capture_goal := Vector3.ZERO
 var has_capture_goal := false
 
@@ -111,6 +112,11 @@ func _physics_process(delta: float) -> void:
 	# the steering input with velocity-facing rotation (that caused sideways drift).
 	# AI vehicles turn toward their actual travel vector independently.
 	var horizontal := Vector3(velocity.x, 0.0, velocity.z)
+	if horizontal.length() > 0.08:
+		var wheel_speed := horizontal.length() * delta * 1.65
+		for wheel in running_wheels:
+			if is_instance_valid(wheel):
+				wheel.rotation.x += wheel_speed
 	if not player_controlled and horizontal.length() > 0.6:
 		var travel_heading := atan2(horizontal.x, -horizontal.z)
 		rotation.y = lerp_angle(rotation.y, travel_heading, minf(1.0, delta * 2.8))
@@ -337,9 +343,13 @@ func _build_fallback_vehicle() -> void:
 			_box(self, Vector3(0.12, 0.085, 0.16), Vector3(side * 1.5, 0.12, z), dark)
 		for i in range(5):
 			var wz := -1.35 + float(i) * 0.675
-			_cylinder(self, 0.34, 0.18, 16, Vector3(side * 1.46, 0.52, wz), steel, Vector3(0, 0, PI / 2))
-			_cylinder(self, 0.17, 0.195, 16, Vector3(side * 1.47, 0.52, wz), metal, Vector3(0, 0, PI / 2))
-			_cylinder(self, 0.065, 0.205, 12, Vector3(side * 1.48, 0.52, wz), dark, Vector3(0, 0, PI / 2))
+			var wheel_pivot := Node3D.new()
+			wheel_pivot.position = Vector3(side * 1.46, 0.52, wz)
+			add_child(wheel_pivot)
+			running_wheels.append(wheel_pivot)
+			_cylinder(wheel_pivot, 0.34, 0.18, 20, Vector3.ZERO, steel, Vector3(0, 0, PI / 2))
+			_cylinder(wheel_pivot, 0.17, 0.195, 20, Vector3(side * 0.015, 0, 0), metal, Vector3(0, 0, PI / 2))
+			_cylinder(wheel_pivot, 0.065, 0.205, 16, Vector3(side * 0.025, 0, 0), dark, Vector3(0, 0, PI / 2))
 
 	# Class-specific proportions remain available if a licensed mesh cannot be imported.
 	var hull_size := Vector3(2.28, 0.72, 3.38)
@@ -382,12 +392,18 @@ func _build_fallback_vehicle() -> void:
 	_cylinder(turret_pivot, turret_size.x * 0.46, 0.14, 32, Vector3(0, 0.14, 0), metal)
 	_box(turret_pivot, turret_size, Vector3(0, 0.38, 0.17), body_mat)
 	_box(turret_pivot, Vector3(turret_size.x * 0.84, 0.16, 0.48), Vector3(0, 0.72, -0.49), light).rotation.x = deg_to_rad(-8)
-	_box(turret_pivot, Vector3(0.52, 0.42, 0.32), Vector3(0, 0.42, -0.94), dark)
+	# Independent elevation pivot: the gun now raises and lowers separately from the turret.
+	gun_pivot = Node3D.new()
+	gun_pivot.position = Vector3(0, 0.47, -0.94)
+	turret_pivot.add_child(gun_pivot)
+	gun_rest_rotation = Vector3.ZERO
+	_box(gun_pivot, Vector3(0.52, 0.42, 0.32), Vector3.ZERO, dark)
 	# Gun barrel, muzzle brake and mantlet.
-	_cylinder(turret_pivot, 0.145 if tank_style == 0 else 0.19, barrel_len, 18, Vector3(0, 0.47, -2.35), metal, Vector3(PI / 2, 0, 0))
-	var muzzle_z := -3.72 if tank_style != 1 else -3.31
-	_cylinder(turret_pivot, 0.205, 0.34, 18, Vector3(0, 0.47, muzzle_z), dark, Vector3(PI / 2, 0, 0))
-	_box(turret_pivot, Vector3(0.38, 0.12, 0.33), Vector3(0, 0.47, muzzle_z - 0.12), dark)
+	var barrel_center := -barrel_len * 0.5 - 0.02
+	_cylinder(gun_pivot, 0.145 if tank_style == 0 else 0.19, barrel_len, 24, Vector3(0, 0, barrel_center), metal, Vector3(PI / 2, 0, 0))
+	var muzzle_z := (-3.72 if tank_style != 1 else -3.31) + 0.94
+	_cylinder(gun_pivot, 0.205, 0.34, 20, Vector3(0, 0, muzzle_z), dark, Vector3(PI / 2, 0, 0))
+	_box(gun_pivot, Vector3(0.38, 0.12, 0.33), Vector3(0, 0, muzzle_z - 0.12), dark)
 	# Commander hatch, optics, armor blocks and insignia.
 	_cylinder(turret_pivot, 0.27, 0.13, 20, Vector3(0, 0.72, 0.39), dark)
 	_cylinder(turret_pivot, 0.18, 0.12, 20, Vector3(0, 0.81, 0.39), light)
