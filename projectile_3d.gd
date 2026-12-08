@@ -56,9 +56,11 @@ func _on_body_entered(body: Node3D) -> void:
 		return
 	if body is Tank:
 		if body.team != team:
-			body.take_hit(damage, penetration, direction, ammo_type)
+			var penetrated: bool = body.take_hit(damage, penetration, direction, ammo_type)
 			if ammo_type == 2:
 				_apply_explosion_splash(body)
+			elif not penetrated:
+				_spawn_ricochet()
 		_detonate()
 	elif body is StaticBody3D:
 		if ammo_type == 2:
@@ -75,6 +77,17 @@ func _apply_explosion_splash(direct_target: Tank) -> void:
 			var falloff := 1.0 - distance / BLAST_RADIUS
 			var splash_damage := maxi(1, int(float(damage) * 0.68 * falloff))
 			candidate.take_hit(splash_damage, int(float(penetration) * 0.4), direction, 2)
+
+func _spawn_ricochet() -> void:
+	var spark := OmniLight3D.new()
+	spark.light_color = Color("#ffd18a")
+	spark.light_energy = 3.2
+	spark.omni_range = 5.5
+	get_tree().current_scene.add_child(spark)
+	spark.global_position = global_position
+	var tween := create_tween()
+	tween.tween_property(spark, "light_energy", 0.0, 0.16)
+	tween.tween_callback(spark.queue_free)
 
 func _detonate() -> void:
 	spent = true
