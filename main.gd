@@ -3,6 +3,8 @@ extends Node3D
 const TankScript = preload("res://tank.gd")
 const RadarScript = preload("res://radar.gd")
 const JoystickScript = preload("res://mobile_joystick.gd")
+const TERRAIN_SURFACE_IDS := ["mud_forest", "muddy_tracks", "park_dirt", "park_sand", "pebble_ground_01", "pebbles", "raked_dirt", "red_dirt_mud_01", "red_laterite_soil_stones", "red_mud_stones", "red_sand", "river_small_rocks", "rock_ground", "rock_ground_02", "rock_path", "rocks_ground_01", "rocky_gravel", "rocky_trail"]
+const TERRAIN_SURFACE_NAMES := ["ЛЕСНАЯ ГРЯЗЬ", "ГЛУБОКИЕ КОЛЕИ", "СУХАЯ ПОЧВА", "ПЕСОК", "МЕЛКАЯ ГАЛЬКА", "КАМЕННАЯ КРОШКА", "РЫХЛАЯ ЗЕМЛЯ", "КРАСНАЯ ГЛИНА", "ЛАТЕРИТ", "ГРЯЗЬ С КАМНЯМИ", "КРАСНЫЙ ПЕСОК", "РЕЧНАЯ ГАЛЬКА", "КАМЕННЫЙ ГРУНТ", "СКАЛЬНЫЙ ГРУНТ II", "КАМЕННАЯ ТРОПА", "ЩЕБЕНЬ", "ГРУБЫЙ ГРАВИЙ", "КАМЕНИСТАЯ ТРОПА"]
 var arena_root: Node3D
 var garage_root: Node3D
 var joystick_control: Control
@@ -42,6 +44,8 @@ var credits := 2500
 var experience := 0
 var selected_tank := 0
 var selected_map := 0
+var selected_surface := 0
+var terrain_texture_cache: Dictionary = {}
 var map_choice_buttons: Array[Button] = []
 var target_scan_timer := 0.0
 var player_target_cache: Tank
@@ -724,7 +728,40 @@ func _terrain_material(map_index: int) -> ShaderMaterial:
 	shader_material.set_shader_parameter("light_tint", palette[1])
 	shader_material.set_shader_parameter("dark_tint", palette[2])
 	shader_material.set_shader_parameter("detail_scale", 1.0 if map_index != 2 else 0.72)
+	var surface_id: String = TERRAIN_SURFACE_IDS[clampi(selected_surface, 0, TERRAIN_SURFACE_IDS.size() - 1)]
+	var albedo_texture := _load_terrain_texture(surface_id, "diff")
+	var normal_texture := _load_terrain_texture(surface_id, "nor_gl")
+	var roughness_texture := _load_terrain_texture(surface_id, "rough")
+	var ao_texture := _load_terrain_texture(surface_id, "ao")
+	if albedo_texture != null and normal_texture != null and roughness_texture != null and ao_texture != null:
+		shader_material.set_shader_parameter("ground_albedo", albedo_texture)
+		shader_material.set_shader_parameter("ground_normal", normal_texture)
+		shader_material.set_shader_parameter("ground_roughness", roughness_texture)
+		shader_material.set_shader_parameter("ground_ao", ao_texture)
+		shader_material.set_shader_parameter("use_pbr_textures", true)
 	return shader_material
+
+func _load_terrain_texture(surface_id: String, map_name: String) -> Texture2D:
+	var cache_key := surface_id + "_" + map_name
+	if terrain_texture_cache.has(cache_key):
+		return terrain_texture_cache[cache_key] as Texture2D
+	const ARCHIVE_PATH := "res://assets/terrain_pbr_library.zip"
+	if not ResourceLoader.exists(ARCHIVE_PATH):
+		return null
+	var reader := ZIPReader.new()
+	if reader.open(ARCHIVE_PATH) != OK:
+		return null
+	var entry := "assets/terrain_pbr/%s/2k/%s_%s_2k.jpg" % [surface_id, surface_id, map_name]
+	var image_bytes := reader.read_file(entry)
+	reader.close()
+	if image_bytes.is_empty():
+		return null
+	var image := Image.new()
+	if image.load_jpg_from_buffer(image_bytes) != OK:
+		return null
+	var texture := ImageTexture.create_from_image(image)
+	terrain_texture_cache[cache_key] = texture
+	return texture
 
 func _spawn_player() -> void:
 	var stats := _selected_tank_stats()
@@ -874,6 +911,7 @@ func _load_profile() -> void:
 	experience = int(config.get_value("profile", "experience", experience))
 	selected_tank = clampi(int(config.get_value("profile", "selected_tank", 0)), 0, 2)
 	selected_map = clampi(int(config.get_value("profile", "selected_map", 0)), 0, 2)
+	selected_surface = clampi(int(config.get_value("profile", "selected_surface", 0)), 0, TERRAIN_SURFACE_IDS.size() - 1)
 	engine_level = clampi(int(config.get_value("upgrades", "engine", 0)), 0, 5)
 	armor_level = clampi(int(config.get_value("upgrades", "armor", 0)), 0, 5)
 	gun_level = clampi(int(config.get_value("upgrades", "gun", 0)), 0, 5)
@@ -888,6 +926,7 @@ func _save_profile() -> void:
 	config.set_value("profile", "experience", experience)
 	config.set_value("profile", "selected_tank", selected_tank)
 	config.set_value("profile", "selected_map", selected_map)
+	config.set_value("profile", "selected_surface", selected_surface)
 	config.set_value("profile", "mission_claimed", mission_claimed)
 	config.set_value("profile", "unlocked_tanks", unlocked_tanks)
 	config.set_value("upgrades", "engine", engine_level)
