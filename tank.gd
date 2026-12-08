@@ -93,7 +93,12 @@ func _physics_process(delta: float) -> void:
 			var target_offset := target.global_position - global_position
 			target_offset.y = 0.0
 			var target_distance := target_offset.length()
-			aim_direction = target_offset.normalized()
+			# Lead moving targets slightly and let the turret settle before firing.
+			var lead_time := minf(target_distance / 105.0, 0.55)
+			var predicted_offset := target_offset + target.velocity * lead_time
+			predicted_offset.y = target_offset.y
+			var desired_aim := predicted_offset.normalized()
+			aim_direction = aim_direction.lerp(desired_aim, clampf(delta * 2.8, 0.0, 1.0)).normalized()
 			if not has_destination:
 				if target_distance > 30.0:
 					destination = target_offset
@@ -104,7 +109,7 @@ func _physics_process(delta: float) -> void:
 				else:
 					destination = target_offset.rotated(Vector3.UP, 0.65)
 					has_destination = true
-			if target_distance < 82.0 and reload <= 0.0:
+			if target_distance < 82.0 and reload <= 0.0 and aim_direction.angle_to(desired_aim) < deg_to_rad(4.5):
 				_fire()
 		if has_destination:
 			var desired_heading := atan2(destination.x, -destination.z)
