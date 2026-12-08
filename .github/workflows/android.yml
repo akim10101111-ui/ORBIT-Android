@@ -80,6 +80,9 @@ jobs:
           set -o pipefail
           godot --headless --verbose --path . --export-debug "Android" build/TankFrontier.apk 2>&1 | tee build/export.log
           test -s build/TankFrontier.apk
+          apk_size=$(stat -c%s build/TankFrontier.apk)
+          echo "Installable APK size: $apk_size bytes"
+          test "$apk_size" -ge 400000000
           file build/TankFrontier.apk
       - name: Upload APK
         uses: actions/upload-artifact@v4
