@@ -858,12 +858,14 @@ func _return_to_garage() -> void:
 			unit.queue_free()
 	allies.clear()
 	enemies.clear()
-	if is_instance_valid(player):
+	in_garage = true
+	if not is_instance_valid(player) or player.is_queued_for_deletion():
+		_spawn_player()
+	else:
 		player.dead = false
 		player.hp = player.max_hp
 		player.global_position = Vector3.ZERO
 		player.rotation = Vector3.ZERO
-	in_garage = true
 	paused = true
 	game_over = false
 	fire_held = false
