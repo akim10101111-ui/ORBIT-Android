@@ -43,6 +43,9 @@ var experience := 0
 var selected_tank := 0
 var selected_map := 0
 var map_choice_buttons: Array[Button] = []
+var target_scan_timer := 0.0
+var player_target_cache: Tank
+var visible_contacts_cache: Array[Tank] = []
 var engine_level := 0
 var armor_level := 0
 var gun_level := 0
@@ -133,13 +136,19 @@ func _process(delta: float) -> void:
 		_update_camera(delta)
 	if game_over:
 		return
+	target_scan_timer = maxf(0.0, target_scan_timer - delta)
+	var refresh_targets := target_scan_timer <= 0.0
+	if refresh_targets:
+		target_scan_timer = 0.2
 	if not paused:
 		battle_time += delta
 		var living_team: Array[Tank] = []
 		if is_instance_valid(player) and not player.dead:
 			player.set_move_input(move_vector)
 			living_team.append(player)
-			var nearest := _nearest_tank(player, enemies)
+			if refresh_targets:
+				player_target_cache = _nearest_tank(player, enemies)
+			var nearest := player_target_cache if is_instance_valid(player_target_cache) and not player_target_cache.dead else null
 			var aim_yaw := player.rotation.y + aim_yaw_offset
 			var horizontal_scale := cos(aim_pitch_offset)
 			var manual_aim := Vector3(sin(aim_yaw) * horizontal_scale, sin(aim_pitch_offset), -cos(aim_yaw) * horizontal_scale)
@@ -165,10 +174,12 @@ func _process(delta: float) -> void:
 		for ally in allies:
 			if is_instance_valid(ally) and not ally.dead:
 				living_team.append(ally)
-				ally.target = _nearest_tank(ally, enemies)
+				if refresh_targets:
+					ally.target = _nearest_tank(ally, enemies)
 		for enemy in enemies:
 			if is_instance_valid(enemy) and not enemy.dead:
-				enemy.target = _nearest_tank(enemy, living_team)
+				if refresh_targets:
+					enemy.target = _nearest_tank(enemy, living_team)
 
 		status_label.text = "УНИЧТОЖЕНО  %02d" % kills
 		wave_label.text = "СОЮЗНИКИ  %02d / 07     ПРОТИВНИКИ  %02d / 07" % [living_team.size(), enemies.size()]
@@ -176,15 +187,16 @@ func _process(delta: float) -> void:
 			var total_seconds := int(battle_time)
 			battle_timer_label.text = "%02d:%02d" % [int(total_seconds / 60), total_seconds % 60]
 		if radar_control and radar_control.has_method("set_units"):
-			var visible_contacts: Array[Tank] = []
-			if is_instance_valid(player) and not player.dead:
-				for hostile in enemies:
-					if not is_instance_valid(hostile) or hostile.dead or hostile.is_queued_for_deletion():
-						continue
-					var range_limit := 64.0 if hostile.velocity.length() < 1.0 else 82.0
-					if player.global_position.distance_to(hostile.global_position) <= range_limit and _has_line_of_sight(player, hostile):
-						visible_contacts.append(hostile)
-			radar_control.set_units(player if is_instance_valid(player) else null, allies, visible_contacts)
+			if refresh_targets:
+				visible_contacts_cache.clear()
+				if is_instance_valid(player) and not player.dead:
+					for hostile in enemies:
+						if not is_instance_valid(hostile) or hostile.dead or hostile.is_queued_for_deletion():
+							continue
+						var range_limit := 64.0 if hostile.velocity.length() < 1.0 else 82.0
+						if player.global_position.distance_to(hostile.global_position) <= range_limit and _has_line_of_sight(player, hostile):
+							visible_contacts_cache.append(hostile)
+			radar_control.set_units(player if is_instance_valid(player) else null, allies, visible_contacts_cache)
 		_update_capture_points(delta)
 		if living_team.is_empty():
 			_finish_battle(false)
