@@ -193,6 +193,8 @@ func _physics_process(delta: float) -> void:
 			if target_distance < 82.0 and reload <= 0.0 and aim_direction.angle_to(desired_aim) < deg_to_rad(4.5):
 				_fire()
 		if has_destination:
+			if destination.length() > 0.1:
+				destination = _avoid_obstacles(destination.normalized())
 			var desired_heading := atan2(destination.x, -destination.z)
 			rotation.y = rotate_toward(rotation.y, desired_heading, delta * (1.45 if track_damage_timer <= 0.0 else 0.8))
 			desired_direction = -global_transform.basis.z
@@ -236,6 +238,34 @@ func _physics_process(delta: float) -> void:
 		if is_instance_valid(gun_pivot):
 			var elevation := atan2(aim_direction.y, maxf(aim_horizontal.length(), 0.05))
 			gun_pivot.rotation.x = gun_rest_rotation.x + clampf(elevation, deg_to_rad(-10.0), deg_to_rad(18.0))
+
+func _avoid_obstacles(desired: Vector3) -> Vector3:
+	var forward := -global_transform.basis.z
+	var origin := global_position + Vector3(0.0, 0.95, 0.0)
+	var space := get_world_3d().direct_space_state
+	var forward_query := PhysicsRayQueryParameters3D.create(origin, origin + forward * 7.5, 1)
+	forward_query.exclude = [get_rid()]
+	forward_query.collide_with_areas = false
+	if space.intersect_ray(forward_query).is_empty():
+		return desired
+	var left_dir := forward.rotated(Vector3.UP, -0.72).normalized()
+	var right_dir := forward.rotated(Vector3.UP, 0.72).normalized()
+	var left_query := PhysicsRayQueryParameters3D.create(origin, origin + left_dir * 7.0, 1)
+	var right_query := PhysicsRayQueryParameters3D.create(origin, origin + right_dir * 7.0, 1)
+	left_query.exclude = [get_rid()]
+	right_query.exclude = [get_rid()]
+	left_query.collide_with_areas = false
+	right_query.collide_with_areas = false
+	var left_clear := space.intersect_ray(left_query).is_empty()
+	var right_clear := space.intersect_ray(right_query).is_empty()
+	if left_clear and right_clear:
+		return left_dir if left_dir.dot(desired) > right_dir.dot(desired) else right_dir
+	if left_clear:
+		return left_dir
+	if right_clear:
+		return right_dir
+	# Both shoulders are blocked: rotate toward the side that best opens the route.
+	return forward.rotated(Vector3.UP, 1.05 if desired.dot(right_dir) > desired.dot(left_dir) else -1.05)
 
 func _fire() -> void:
 	if reload > 0.0 or dead:
