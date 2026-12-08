@@ -12,6 +12,8 @@ fetch() {
 }
 fetch "kenney/3D%20assets/Nature%20Kit/License.txt" "$NATURE/LICENSE-Kenney-Nature.txt"
 fetch "kenney/3D%20assets/Factory%20Kit/License.txt" "$FACTORY/LICENSE-Kenney-Factory.txt"
+mkdir -p "$FACTORY/Textures"
+fetch "kenney/3D%20assets/Factory%20Kit/Models/GLB%20format/Textures/colormap.png" "$FACTORY/Textures/colormap.png"
 for asset in tree_pineTallA_detailed tree_pineTallB_detailed tree_oak tree_detailed rock_largeA rock_largeB rock_tallA plant_bushDetailed fence_planks fence_simple stump_old; do
   fetch "kenney/3D%20assets/Nature%20Kit/Models/GLTF%20format/$asset.glb" "$NATURE/$asset.glb"
 done
