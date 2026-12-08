@@ -19,6 +19,10 @@ var aim_direction := Vector3(0, 0, -1)
 var reload := 0.0
 var dead := false
 var turret_pivot: Node3D
+var gun_pivot: Node3D
+var visual_root: Node3D
+var turret_rest_rotation := Vector3.ZERO
+var gun_rest_rotation := Vector3.ZERO
 var hit_flash := 0.0
 var armor_multiplier := 1.0
 var ammo_type := 0
@@ -41,7 +45,6 @@ func set_move_input(value: Vector2) -> void:
 	move_input = value.limit_length(1.0)
 
 func set_aim_direction(value: Vector3) -> void:
-	value.y = 0.0
 	if value.length() > 0.05:
 		aim_direction = value.normalized()
 
@@ -80,9 +83,14 @@ func _physics_process(delta: float) -> void:
 	var horizontal := Vector3(velocity.x, 0, velocity.z)
 	if horizontal.length() > 0.6:
 		rotation.y = lerp_angle(rotation.y, atan2(horizontal.x, -horizontal.z), minf(1.0, delta * 4.2))
-	if turret_pivot:
-		var yaw := atan2(aim_direction.x, -aim_direction.z)
-		turret_pivot.rotation.y = wrapf(yaw - rotation.y, -PI, PI)
+	if is_instance_valid(turret_pivot):
+		var horizontal := Vector3(aim_direction.x, 0.0, aim_direction.z)
+		if horizontal.length() > 0.05:
+			var yaw := atan2(horizontal.x, -horizontal.z)
+			turret_pivot.rotation.y = turret_rest_rotation.y + wrapf(yaw - rotation.y, -PI, PI)
+		if is_instance_valid(gun_pivot):
+			var elevation := atan2(aim_direction.y, maxf(horizontal.length(), 0.05))
+			gun_pivot.rotation.x = gun_rest_rotation.x + clampf(elevation, deg_to_rad(-12.0), deg_to_rad(20.0))
 
 func _fire() -> void:
 	if reload > 0.0 or dead:
@@ -106,7 +114,10 @@ func _fire() -> void:
 		shell.projectile_color = Color("#f4cd7b") if team == 0 else Color("#ff967b")
 	shell.direction = aim_direction.normalized()
 	get_tree().current_scene.add_child(shell)
-	shell.global_position = global_position + Vector3(0, 1.7, 0) + aim_direction.normalized() * 2.65
+	var muzzle_origin := global_position + Vector3(0, 1.75, 0) + aim_direction.normalized() * 2.8
+	if is_instance_valid(gun_pivot):
+		muzzle_origin = gun_pivot.global_position + aim_direction.normalized() * 3.25
+	shell.global_position = muzzle_origin
 	var flash := OmniLight3D.new()
 	flash.light_color = shell.projectile_color
 	flash.light_energy = 2.5
@@ -155,6 +166,85 @@ func take_damage(amount: int) -> void:
 	take_hit(amount, 999, Vector3(0, 0, 1), 0)
 
 func _build_vehicle() -> void:
+	var model_paths := [
+		"res://assets/vehicles/t34_85.fbx",
+		"res://assets/vehicles/is_2.fbx",
+		"res://assets/vehicles/kv2.fbx"
+	]
+	var model_resource: Resource = load(model_paths[clampi(tank_style, 0, 2)])
+	if model_resource is PackedScene:
+		visual_root = (model_resource as PackedScene).instantiate() as Node3D
+		if is_instance_valid(visual_root):
+			visual_root.name = "ImportedVehicle"
+			add_child(visual_root)
+			turret_pivot = visual_root.find_child("Turret", true, false) as Node3D
+			gun_pivot = visual_root.find_child("Gun", true, false) as Node3D
+			if is_instance_valid(turret_pivot):
+				turret_rest_rotation = turret_pivot.rotation
+			if is_instance_valid(gun_pivot):
+				gun_rest_rotation = gun_pivot.rotation
+			var bounds := _measure_visual_bounds(visual_root, Transform3D.IDENTITY)
+			if bounds.size.z > 0.1:
+				var model_scale := 7.2 / bounds.size.z
+				model_scale = clampf(model_scale, 0.35, 2.5)
+				visual_root.scale = Vector3.ONE * model_scale
+				visual_root.position.y = -bounds.position.y * model_scale
+				var collision := get_node_or_null("CollisionShape3D") as CollisionShape3D
+				if collision and collision.shape is BoxShape3D:
+					(collision.shape as BoxShape3D).size = Vector3(bounds.size.x, bounds.size.y, bounds.size.z) * model_scale * 0.88
+					collision.position.y = (bounds.position.y + bounds.size.y * 0.5) * model_scale
+			_apply_vehicle_materials(visual_root)
+			if is_instance_valid(turret_pivot):
+				return
+			push_warning("Imported tank model has no Turret node; using procedural fallback")
+			visual_root.queue_free()
+			visual_root = null
+	_build_fallback_vehicle()
+
+func _measure_visual_bounds(node: Node3D, parent_transform: Transform3D) -> AABB:
+	var current_transform := parent_transform * node.transform
+	var result := AABB()
+	var has_bounds := false
+	if node is MeshInstance3D and (node as MeshInstance3D).mesh:
+		result = current_transform * (node as MeshInstance3D).get_aabb()
+		has_bounds = true
+	for child in node.get_children():
+		if child is Node3D:
+			var child_bounds := _measure_visual_bounds(child as Node3D, current_transform)
+			if child_bounds.size.length() > 0.001:
+				result = result.merge(child_bounds) if has_bounds else child_bounds
+				has_bounds = true
+	return result
+
+func _apply_vehicle_materials(root: Node) -> void:
+	if not is_instance_valid(root):
+		return
+	var hull_color := Color("#687b55") if team == 0 else Color("#885e4e")
+	if tank_style == 1:
+		hull_color = Color("#827252") if team == 0 else Color("#956953")
+	elif tank_style == 2:
+		hull_color = Color("#5e716b") if team == 0 else Color("#8b625a")
+	for item in root.find_children("*", "MeshInstance3D", true, false):
+		var mesh_instance := item as MeshInstance3D
+		if not mesh_instance or not mesh_instance.mesh:
+			continue
+		var part_name := mesh_instance.name.to_lower()
+		var part_color := hull_color
+		if "track" in part_name or "wheel" in part_name:
+			part_color = Color("#303630")
+		elif "gun" in part_name or "barrel" in part_name:
+			part_color = hull_color.lightened(0.12)
+		for surface in range(mesh_instance.mesh.get_surface_count()):
+			var source_material := mesh_instance.get_active_material(surface)
+			var material := StandardMaterial3D.new()
+			if source_material is StandardMaterial3D:
+				material = (source_material as StandardMaterial3D).duplicate() as StandardMaterial3D
+			material.albedo_color = part_color
+			material.roughness = 0.86 if "track" in part_name or "wheel" in part_name else 0.72
+			material.metallic = 0.12 if "track" in part_name or "wheel" in part_name else 0.18
+			mesh_instance.set_surface_override_material(surface, material)
+
+func _build_fallback_vehicle() -> void:
 	var hull := Color("#657d50") if team == 0 else Color("#8a5947")
 	if tank_style == 1:
 		hull = Color("#8b7651") if team == 0 else Color("#9a6851")
