@@ -1208,7 +1208,7 @@ func _show_garage_section(section: int) -> void:
 			for surface_index in range(TERRAIN_SURFACE_NAMES.size()):
 				var column := surface_index % 3
 				var row_index := int(surface_index / 3)
-				var surface_label := TERRAIN_SURFACE_NAMES[surface_index] + ("  ✓" if surface_index == selected_surface else "")
+				var surface_label: String = TERRAIN_SURFACE_NAMES[surface_index] + ("  ✓" if surface_index == selected_surface else "")
 				var surface_button := _button(panel, surface_label, Vector2(38 + column * 224, 204 + row_index * 40), Vector2(210, 34), "#455b47" if surface_index == selected_surface else "#253437")
 				surface_button.add_theme_font_size_override("font_size", 9)
 				surface_button.pressed.connect(_select_surface.bind(surface_index))
