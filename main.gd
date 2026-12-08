@@ -50,6 +50,11 @@ var engine_upgrade_button: Button
 var armor_upgrade_button: Button
 var gun_upgrade_button: Button
 var garage_section_overlay: ColorRect
+var capture_points: Array[Dictionary] = []
+var capture_scores := [0, 0]
+var capture_tick := 0.0
+var capture_score_label: Label
+var objective_finish := false
 var loading_overlay: ColorRect
 var loading_progress_fill: ColorRect
 var loading_status: Label
@@ -162,6 +167,7 @@ func _process(delta: float) -> void:
 			battle_timer_label.text = "%02d:%02d" % [int(total_seconds / 60), total_seconds % 60]
 		if radar_control and radar_control.has_method("set_units"):
 			radar_control.set_units(player if is_instance_valid(player) else null, allies, enemies)
+		_update_capture_points(delta)
 		if living_team.is_empty():
 			_finish_battle(false)
 	_update_camera(delta)
@@ -290,6 +296,7 @@ func _make_arena() -> void:
 	_add_cover(Vector3(0, 0.9, 73), Vector3(145, 1.8, 2), "#595f56")
 	_add_cover(Vector3(-73, 0.9, 0), Vector3(2, 1.8, 145), "#595f56")
 	_add_cover(Vector3(73, 0.9, 0), Vector3(2, 1.8, 145), "#595f56")
+	_make_capture_points()
 
 func _add_terrain_hill(center: Vector3, radius: float, height: float) -> void:
 	var surface := SurfaceTool.new()
@@ -333,6 +340,173 @@ func _add_terrain_hill(center: Vector3, radius: float, height: float) -> void:
 func _hill_vertex(radial: float, angle: float, radius: float, height: float) -> Vector3:
 	var y := height * pow(1.0 - radial, 1.65)
 	return Vector3(cos(angle) * radius * radial, y, sin(angle) * radius * radial)
+
+func _make_capture_points() -> void:
+	capture_points.clear()
+	var definitions := [
+		{"id": "A", "position": Vector3(-39, 0.12, -29)},
+		{"id": "B", "position": Vector3(0, 0.12, 0)},
+		{"id": "C", "position": Vector3(39, 0.12, 29)}
+	]
+	var neutral := Color("#d6bd82")
+	for definition in definitions:
+		var point_id := str(definition["id"])
+		var point_position: Vector3 = definition["position"]
+		var material := StandardMaterial3D.new()
+		material.albedo_color = neutral
+		material.emission_enabled = true
+		material.emission = neutral
+		material.emission_energy_multiplier = 0.48
+		material.roughness = 0.42
+
+		var ring_node := MeshInstance3D.new()
+		var ring_mesh := TorusMesh.new()
+		ring_mesh.inner_radius = 4.5
+		ring_mesh.outer_radius = 4.95
+		ring_node.mesh = ring_mesh
+		ring_node.position = point_position
+		ring_node.material_override = material
+		arena_root.add_child(ring_node)
+
+		var beacon := MeshInstance3D.new()
+		var beacon_mesh := CylinderMesh.new()
+		beacon_mesh.top_radius = 0.075
+		beacon_mesh.bottom_radius = 0.13
+		beacon_mesh.height = 4.1
+		beacon.mesh = beacon_mesh
+		beacon.position = point_position + Vector3(0, 2.05, 0)
+		beacon.material_override = material
+		arena_root.add_child(beacon)
+
+		var flag := Label3D.new()
+		flag.text = point_id
+		flag.position = point_position + Vector3(0, 5.3, 0)
+		flag.billboard = BaseMaterial3D.BILLBOARD_ENABLED
+		flag.font_size = 82
+		flag.pixel_size = 0.012
+		flag.outline_size = 10
+		flag.modulate = neutral
+		arena_root.add_child(flag)
+
+		var caption := Label3D.new()
+		caption.text = "НЕЙТРАЛЬНО"
+		caption.position = point_position + Vector3(0, 3.9, 0)
+		caption.billboard = BaseMaterial3D.BILLBOARD_ENABLED
+		caption.font_size = 23
+		caption.pixel_size = 0.009
+		caption.outline_size = 8
+		caption.modulate = neutral
+		arena_root.add_child(caption)
+
+		capture_points.append({
+			"id": point_id,
+			"position": point_position,
+			"progress": 0.5,
+			"owner": -1,
+			"ring": ring_node,
+			"material": material,
+			"flag": flag,
+			"caption": caption
+		})
+
+func _reset_capture_points() -> void:
+	capture_scores[0] = 0
+	capture_scores[1] = 0
+	capture_tick = 0.0
+	objective_finish = false
+	for index in range(capture_points.size()):
+		var point := capture_points[index]
+		point["progress"] = 0.5
+		point["owner"] = -1
+		var neutral := Color("#d6bd82")
+		var material := point["material"] as StandardMaterial3D
+		material.albedo_color = neutral
+		material.emission = neutral
+		var flag := point["flag"] as Label3D
+		flag.modulate = neutral
+		var caption := point["caption"] as Label3D
+		caption.text = "НЕЙТРАЛЬНО"
+		caption.modulate = neutral
+		capture_points[index] = point
+	if is_instance_valid(capture_score_label):
+		capture_score_label.text = "ОЧКИ  СИНИЕ 000   •   000 КРАСНЫЕ"
+
+func _update_capture_points(delta: float) -> void:
+	if capture_points.is_empty():
+		return
+	var units := get_tree().get_nodes_in_group("tanks")
+	var owned_counts := [0, 0]
+	for index in range(capture_points.size()):
+		var point := capture_points[index]
+		var point_position: Vector3 = point["position"]
+		var blue_count := 0
+		var red_count := 0
+		for unit in units:
+			if not is_instance_valid(unit) or not (unit is Tank) or unit.dead:
+				continue
+			var offset: Vector3 = unit.global_position - point_position
+			offset.y = 0.0
+			if offset.length() <= 10.5:
+				if unit.team == 0:
+					blue_count += 1
+				else:
+					red_count += 1
+
+		var contested := blue_count > 0 and red_count > 0
+		var progress: float = point["progress"]
+		if not contested:
+			if blue_count > 0:
+				progress = minf(1.0, progress + delta * 0.16)
+			elif red_count > 0:
+				progress = maxf(0.0, progress - delta * 0.16)
+		var owner := -1
+		if progress >= 0.999:
+			owner = 0
+			owned_counts[0] += 1
+		elif progress <= 0.001:
+			owner = 1
+			owned_counts[1] += 1
+
+		var zone_color := Color("#d6bd82")
+		if contested:
+			zone_color = Color("#f0c46a")
+		elif owner == 0:
+			zone_color = Color("#69c8e8")
+		elif owner == 1:
+			zone_color = Color("#df8067")
+		var material := point["material"] as StandardMaterial3D
+		material.albedo_color = zone_color
+		material.emission = zone_color
+		var flag := point["flag"] as Label3D
+		flag.modulate = zone_color
+		var caption := point["caption"] as Label3D
+		var owner_text := "СПОРНО" if contested else ("СИНИЕ" if owner == 0 else ("КРАСНЫЕ" if owner == 1 else "ЗАХВАТ" ))
+		caption.text = "%s  •  %d%%  •  %s" % [str(point["id"]), int(round(progress * 100.0)), owner_text]
+		caption.modulate = zone_color
+		point["progress"] = progress
+		point["owner"] = owner
+		capture_points[index] = point
+
+	capture_tick += delta
+	if capture_tick >= 1.0:
+		capture_tick -= 1.0
+		capture_scores[0] += owned_counts[0]
+		capture_scores[1] += owned_counts[1]
+		if is_instance_valid(capture_score_label):
+			capture_score_label.text = "ОЧКИ  СИНИЕ %03d   •   %03d КРАСНЫЕ" % [capture_scores[0], capture_scores[1]]
+		if capture_scores[0] >= 180 or capture_scores[1] >= 180:
+			objective_finish = true
+			_finish_battle(capture_scores[0] > capture_scores[1])
+
+func _capture_position_for_team(team_id: int, index: int) -> Vector3:
+	if capture_points.is_empty():
+		return Vector3.ZERO
+	var blue_route := [2, 1, 2, 1, 0, 1]
+	var red_route := [0, 1, 0, 1, 2, 1, 0]
+	var route: Array = blue_route if team_id == 0 else red_route
+	var point_index := int(route[index % route.size()])
+	var result: Vector3 = capture_points[point_index]["position"]
+	return result
 
 func _add_building(pos: Vector3, size: Vector3, color: String) -> void:
 	_add_static_box(pos, size, color)
@@ -416,6 +590,7 @@ func _start_wave() -> void:
 	enemies.clear()
 	player_destroyed = false
 	battle_time = 0.0
+	_reset_capture_points()
 	var ally_positions := [
 		Vector3(-25, 0, 56), Vector3(-17, 0, 62), Vector3(-8, 0, 59),
 		Vector3(8, 0, 59), Vector3(17, 0, 62), Vector3(25, 0, 56)
@@ -441,6 +616,8 @@ func _spawn_ally(index: int, pos: Vector3) -> void:
 	ally.max_hp = ally.hp
 	ally.armor_multiplier = [0.94, 1.22, 1.05][ally.tank_style]
 	ally.move_speed = [10.0, 7.4, 8.8][index % 3]
+	ally.has_capture_goal = true
+	ally.capture_goal = _capture_position_for_team(0, index)
 	ally.reload_time = [1.35, 1.9, 1.65][index % 3]
 	ally.shot_damage = [72, 110, 92][index % 3]
 	ally.destroyed.connect(_on_ally_destroyed)
@@ -455,6 +632,8 @@ func _spawn_enemy(index: int, pos: Vector3) -> void:
 	enemy.team = 1
 	enemy.target = player
 	enemy.position = pos
+	enemy.has_capture_goal = true
+	enemy.capture_goal = _capture_position_for_team(1, index)
 	enemy.tank_style = index % 3
 	enemy.tank_name = ["T-34-85", "ИС-2", "КВ-2"][index % 3]
 	if enemy.tank_style == 0:
@@ -501,9 +680,15 @@ func _finish_battle(victory: bool) -> void:
 	if victory:
 		credits += 1200
 		experience += 500
-		_show_overlay("VICTORY  •  ENEMY TEAM DESTROYED", "7v7 battle complete  •  %d kills  •  +1200 credits" % kills, "GARAGE")
+		if objective_finish:
+			_show_overlay("ПОБЕДА  •  ТОЧКИ ЗАХВАЧЕНЫ", "Контроль карты выигран  •  %d уничтожено  •  +1200 кредитов" % kills, "В ГАРАЖ")
+		else:
+			_show_overlay("VICTORY  •  ENEMY TEAM DESTROYED", "7v7 battle complete  •  %d kills  •  +1200 credits" % kills, "GARAGE")
 	else:
-		_show_overlay("DEFEAT  •  TEAM ELIMINATED", "Battle ended  •  %d kills  •  %d enemies remain" % [kills, enemies.size()], "GARAGE")
+		if objective_finish:
+			_show_overlay("ПОРАЖЕНИЕ  •  ТОЧКИ ПОТЕРЯНЫ", "Противник набрал преимущество  •  %d уничтожено" % kills, "В ГАРАЖ")
+		else:
+			_show_overlay("DEFEAT  •  TEAM ELIMINATED", "Battle ended  •  %d kills  •  %d enemies remain" % [kills, enemies.size()], "GARAGE")
 	_save_profile()
 	get_tree().paused = true
 
@@ -977,6 +1162,11 @@ func _make_hud() -> void:
 	wave_label.position = Vector2(300, 17)
 	wave_label.size = Vector2(260, 32)
 	top.add_child(wave_label)
+	capture_score_label = _label("ОЧКИ  СИНИЕ 000   •   000 КРАСНЫЕ", 12, "#f0d7a4")
+	capture_score_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	capture_score_label.position = Vector2(365, 99)
+	capture_score_label.size = Vector2(510, 32)
+	battle_ui.add_child(capture_score_label)
 	status_label = _label("DESTROYED 00", 15, "#e6e9df")
 	status_label.position = Vector2(585, 17)
 	status_label.size = Vector2(220, 32)
