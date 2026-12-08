@@ -292,7 +292,7 @@ func _make_arena() -> void:
 	ground.mesh = plane
 	ground.position.y = -0.04
 	var ground_colors := ["#77745c", "#77705c", "#aeb9bd"]
-	ground.material_override = _mat(ground_colors[selected_map], 1.0)
+	ground.material_override = _terrain_material(selected_map)
 	ground.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	arena_root.add_child(ground)
 
@@ -417,8 +417,8 @@ func _add_terrain_hill(center: Vector3, radius: float, height: float) -> void:
 			surface.add_vertex(p01)
 	surface.generate_normals()
 	var hill_mesh := surface.commit()
-	var material := _mat("#77745c", 1.0)
-	material.vertex_color_use_as_albedo = false
+	var material := _terrain_material(selected_map)
+
 	var hill := MeshInstance3D.new()
 	hill.mesh = hill_mesh
 	hill.position = center
@@ -662,6 +662,21 @@ func _mat(color: Variant, roughness: float = 0.82) -> StandardMaterial3D:
 	material.albedo_color = color if color is Color else Color(String(color))
 	material.roughness = roughness
 	return material
+
+func _terrain_material(map_index: int) -> ShaderMaterial:
+	var shader_material := ShaderMaterial.new()
+	shader_material.shader = load("res://assets/shaders/terrain_ground.gdshader") as Shader
+	var palettes := [
+		[Color("#77745f"), Color("#a49b7a"), Color("#4c4e43")],
+		[Color("#76664f"), Color("#a28a69"), Color("#453f32")],
+		[Color("#aebdc1"), Color("#e0e6e5"), Color("#65767d")]
+	]
+	var palette: Array = palettes[clampi(map_index, 0, 2)]
+	shader_material.set_shader_parameter("base_tint", palette[0])
+	shader_material.set_shader_parameter("light_tint", palette[1])
+	shader_material.set_shader_parameter("dark_tint", palette[2])
+	shader_material.set_shader_parameter("detail_scale", 1.0 if map_index != 2 else 0.72)
+	return shader_material
 
 func _spawn_player() -> void:
 	var stats := _selected_tank_stats()
