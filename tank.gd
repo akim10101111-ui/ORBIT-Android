@@ -120,10 +120,11 @@ func _physics_process(delta: float) -> void:
 	# AI vehicles turn toward their actual travel vector independently.
 	var horizontal := Vector3(velocity.x, 0.0, velocity.z)
 	if horizontal.length() > 0.08:
-		var wheel_speed := horizontal.length() * delta * 1.65
+		var forward_speed := velocity.dot(-global_transform.basis.z)
+		var wheel_rotation := forward_speed * delta / 0.34
 		for wheel in running_wheels:
 			if is_instance_valid(wheel):
-				wheel.rotation.x += wheel_speed
+				wheel.rotation.x += wheel_rotation
 	if not player_controlled and horizontal.length() > 0.6:
 		var travel_heading := atan2(horizontal.x, -horizontal.z)
 		rotation.y = lerp_angle(rotation.y, travel_heading, minf(1.0, delta * 2.8))
