@@ -17,31 +17,31 @@ func _ready() -> void:
 func _gui_input(event: InputEvent) -> void:
 	if event is InputEventScreenTouch:
 		var touch := event as InputEventScreenTouch
-		if touch.pressed and pointer_id == -1 and Rect2(Vector2.ZERO, size).has_point(to_local(touch.position)):
+		if touch.pressed and pointer_id == -1 and Rect2(Vector2.ZERO, size).has_point(touch.position):
 			pointer_id = touch.index
 			active = true
-			_update_value(to_local(touch.position))
+			_update_value(touch.position)
 			accept_event()
 		elif not touch.pressed and touch.index == pointer_id:
 			pointer_id = -1
 			_reset_value()
 			accept_event()
 	elif event is InputEventScreenDrag and (event as InputEventScreenDrag).index == pointer_id:
-		_update_value(to_local((event as InputEventScreenDrag).position))
+		_update_value((event as InputEventScreenDrag).position)
 		accept_event()
 	elif event is InputEventMouseButton and (event as InputEventMouseButton).button_index == MOUSE_BUTTON_LEFT:
 		var mouse := event as InputEventMouseButton
-		if mouse.pressed and Rect2(Vector2.ZERO, size).has_point(to_local(mouse.position)):
+		if mouse.pressed and Rect2(Vector2.ZERO, size).has_point(mouse.position):
 			mouse_active = true
 			active = true
-			_update_value(to_local(mouse.position))
+			_update_value(mouse.position)
 			accept_event()
 		elif not mouse.pressed and mouse_active:
 			mouse_active = false
 			_reset_value()
 			accept_event()
 	elif event is InputEventMouseMotion and mouse_active:
-		_update_value(to_local((event as InputEventMouseMotion).position))
+		_update_value((event as InputEventMouseMotion).position)
 		accept_event()
 
 func _update_value(local_position: Vector2) -> void:
