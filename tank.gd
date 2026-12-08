@@ -127,7 +127,7 @@ func _physics_process(delta: float) -> void:
 			turret_pivot.rotation.y = turret_rest_rotation.y + wrapf(yaw - rotation.y - PI, -PI, PI)
 		if is_instance_valid(gun_pivot):
 			var elevation := atan2(aim_direction.y, maxf(aim_horizontal.length(), 0.05))
-			gun_pivot.rotation.x = gun_rest_rotation.x - clampf(elevation, deg_to_rad(-12.0), deg_to_rad(20.0))
+			gun_pivot.rotation.x = gun_rest_rotation.x + clampf(elevation, deg_to_rad(-12.0), deg_to_rad(20.0))
 
 func _fire() -> void:
 	if reload > 0.0 or dead:
@@ -154,6 +154,10 @@ func _fire() -> void:
 	var muzzle_origin := global_position + Vector3(0, 1.75, 0) + aim_direction.normalized() * 2.8
 	if is_instance_valid(gun_pivot):
 		muzzle_origin = gun_pivot.global_position + aim_direction.normalized() * 3.25
+		var rest_z := gun_pivot.position.z
+		var recoil_tween := create_tween()
+		recoil_tween.tween_property(gun_pivot, "position:z", rest_z + 0.13, 0.045)
+		recoil_tween.tween_property(gun_pivot, "position:z", rest_z, 0.16)
 	shell.global_position = muzzle_origin
 	var flash := OmniLight3D.new()
 	flash.light_color = shell.projectile_color
@@ -387,6 +391,7 @@ func _build_fallback_vehicle() -> void:
 	# Turret is a separate pivot and rotates independently from the hull.
 	turret_pivot = Node3D.new()
 	turret_pivot.position = Vector3(0, turret_height, -0.08)
+	turret_rest_rotation.y = PI
 	add_child(turret_pivot)
 	_cylinder(turret_pivot, turret_size.x * 0.53, 0.22, 32, Vector3.ZERO, dark)
 	_cylinder(turret_pivot, turret_size.x * 0.46, 0.14, 32, Vector3(0, 0.14, 0), metal)
