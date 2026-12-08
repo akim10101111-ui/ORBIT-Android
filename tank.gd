@@ -306,10 +306,13 @@ func _build_vehicle() -> void:
 					collision.position.y = (bounds.position.y + bounds.size.y * 0.5) * model_scale
 			_apply_vehicle_materials(visual_root)
 			if is_instance_valid(turret_pivot):
+				print("VEHICLE_MODEL_SOURCE=FBX | ", tank_name, " | turret=", turret_pivot.name, " | gun=", is_instance_valid(gun_pivot))
 				return
 			push_error("Imported tank model has no rotating turret node: " + model_paths[clampi(tank_style, 0, 2)])
 			visual_root.queue_free()
 			visual_root = null
+	else:
+		push_error("Imported vehicle is not a PackedScene: " + model_paths[clampi(tank_style, 0, 2)])
 	_build_fallback_vehicle()
 
 func _measure_visual_bounds(node: Node3D, parent_transform: Transform3D) -> AABB:
