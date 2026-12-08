@@ -1,107 +1,265 @@
 extends Node2D
+
 const TankScript = preload("res://tank.gd")
-const ShellScript = preload("res://shell.gd")
-var player
-var enemies=[]
-var score=0
-var status: Label
-var touch_vec=Vector2.ZERO
+var player: Tank
+var enemies: Array[Tank] = []
+var kills := 0
+var wave := 1
+var paused := false
+var game_over := false
+var touch_vec := Vector2.ZERO
+var status_label: Label
+var hp_label: Label
+var wave_label: Label
+var pause_button: Button
+var overlay: ColorRect
+var overlay_title: Label
+var overlay_sub: Label
+var arena_rect := Rect2(48, 70, 1184, 600)
 
 func _ready():
-    randomize()
-    _make_arena()
-    player=TankScript.new()
-    player.player_controlled=true
-    player.team=0
-    player.position=Vector2(640,570)
-    player.arena=Rect2(48,48,1184,624)
-    add_child(player)
-    player.destroyed.connect(_game_over)
-    for i in range(5): _spawn_enemy()
-    _make_hud()
+	randomize()
+	_make_arena()
+	_spawn_player()
+	_make_hud()
+	_start_wave()
 
 func _process(_delta):
-    if is_instance_valid(player):
-        player.touch_move=touch_vec
-        var nearest=null
-        var dist=INF
-        for e in enemies:
-            if is_instance_valid(e):
-                var d=player.global_position.distance_to(e.global_position)
-                if d<dist: dist=d; nearest=e
-        if nearest: player.touch_aim=(nearest.global_position-player.global_position).normalized()
-    if is_instance_valid(status):
-        status.text="TANK FRONTIER     HP %d     DESTROYED %d/5" % [player.hp,score]
+	if not is_instance_valid(player): return
+	if not paused and not game_over:
+		player.touch_move = touch_vec
+		var nearest: Tank
+		var best := INF
+		for e in enemies:
+			if is_instance_valid(e) and not e.is_queued_for_deletion():
+				var d = player.global_position.distance_to(e.global_position)
+				if d < best:
+					best = d
+					nearest = e
+		if nearest:
+			player.touch_aim = (nearest.global_position - player.global_position).normalized()
+		else:
+			player.touch_aim = Vector2.ZERO
+		hp_label.text = "ARMOR  %d / 100" % max(0, player.hp)
+		status_label.text = "ELIMINATIONS  %d" % kills
+		wave_label.text = "SECTOR %02d   •   %d HOSTILES" % [wave, enemies.size()]
 
 func _make_arena():
-    var bg=ColorRect.new()
-    bg.color=Color("#77715b")
-    bg.position=Vector2.ZERO
-    bg.size=Vector2(1280,720)
-    add_child(bg)
-    var grid=Node2D.new()
-    add_child(grid)
-    for x in range(0,1280,80):
-        grid.draw.connect(func(): pass)
-    for i in range(28):
-        var obstacle=ColorRect.new()
-        obstacle.color=Color("#514d40")
-        obstacle.size=Vector2(randf_range(36,80),randf_range(32,70))
-        obstacle.position=Vector2(randf_range(80,1150),randf_range(80,620))
-        add_child(obstacle)
+	var bg = ColorRect.new()
+	bg.color = Color("#252e2b")
+	bg.position = Vector2.ZERO
+	bg.size = Vector2(1280,720)
+	bg.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	add_child(bg)
+	# Subtle battlefield grid
+	var grid = Node2D.new()
+	grid.set_script(null)
+	add_child(grid)
+	for x in range(0,1280,80):
+		var line = Line2D.new()
+		line.points = PackedVector2Array([Vector2(x,0),Vector2(x,720)])
+		line.default_color = Color("#303a35")
+		line.width = 1
+		grid.add_child(line)
+	for y in range(0,720,80):
+		var line = Line2D.new()
+		line.points = PackedVector2Array([Vector2(0,y),Vector2(1280,y)])
+		line.default_color = Color("#303a35")
+		line.width = 1
+		grid.add_child(line)
+	# Solid, collidable cover; keep deployment lanes open.
+	var blocks = [
+		Rect2(280,160,100,70), Rect2(480,330,130,60), Rect2(830,150,90,110),
+		Rect2(970,420,130,65), Rect2(180,430,115,75), Rect2(690,500,90,55),
+		Rect2(570,120,70,65), Rect2(380,520,75,60)
+	]
+	for r in blocks:
+		var body = StaticBody2D.new()
+		body.position = r.position + r.size/2
+		var shape = RectangleShape2D.new()
+		shape.size = r.size
+		var cs = CollisionShape2D.new()
+		cs.shape = shape
+		body.add_child(cs)
+		add_child(body)
+		var art = ColorRect.new()
+		art.position = r
+		art.color = Color("#59645a")
+		art.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		add_child(art)
+		var edge = ColorRect.new()
+		edge.position = Rect2(r.position.x,r.position.y,r.size.x,4)
+		edge.size = Vector2(r.size.x,4)
+		edge.color = Color("#89917d")
+		edge.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		add_child(edge)
 
-func _spawn_enemy():
-    var e=TankScript.new()
-    e.team=1
-    e.player_controlled=false
-    e.position=Vector2(randf_range(160,1120),randf_range(100,300))
-    e.arena=Rect2(48,48,1184,624)
-    e.target=player
-    e.destroyed.connect(_enemy_destroyed)
-    add_child(e)
-    enemies.append(e)
+func _spawn_player():
+	player = TankScript.new()
+	player.player_controlled = true
+	player.team = 0
+	player.position = Vector2(640,610)
+	player.arena = arena_rect
+	player.hp = 100
+	player.move_speed = 205
+	player.reload_time = 0.62
+	add_child(player)
+	player.destroyed.connect(_game_over)
 
-func _enemy_destroyed(_tank):
-    score+=1
-    if score<5: _spawn_enemy()
+func _start_wave():
+	var count = mini(4 + wave, 8)
+	for i in range(count):
+		_spawn_enemy(i)
+
+func _spawn_enemy(index:int):
+	if game_over: return
+	var e = TankScript.new()
+	e.team = 1
+	e.player_controlled = false
+	e.target = player
+	e.arena = arena_rect
+	var lanes = [Vector2(140,130),Vector2(380,110),Vector2(650,105),Vector2(930,115),Vector2(1130,180),Vector2(1080,330),Vector2(150,300),Vector2(900,550)]
+	e.position = lanes[index % lanes.size()]
+	# Mix light scouts and tougher heavies.
+	if (index + wave) % 3 == 0:
+		e.hp = 145
+		e.move_speed = 105
+		e.reload_time = 1.15
+		e.tank_style = 1
+	else:
+		e.hp = 80 + wave*3
+		e.move_speed = 125 + min(wave*2,25)
+		e.reload_time = 1.0
+	e.destroyed.connect(_enemy_destroyed)
+	add_child(e)
+	enemies.append(e)
+
+func _enemy_destroyed(tank):
+	enemies.erase(tank)
+	kills += 1
+	if enemies.is_empty() and not game_over:
+		wave += 1
+		_show_wave_banner()
+		_start_wave()
 
 func _game_over(_tank):
-    status.text="TANK DESTROYED — tap RESTART"
-    var b=get_node_or_null("Restart")
-    if b: b.visible=true
+	game_over = true
+	touch_vec = Vector2.ZERO
+	_show_overlay("TANK DISABLED", "Final score: %d  •  Sector %d" % [kills,wave], "REDEPLOY")
+
+func _show_wave_banner():
+	if is_instance_valid(overlay):
+		overlay.visible = true
+		overlay_title.text = "SECTOR %02d CLEARED" % (wave-1)
+		overlay_sub.text = "Reinforcements inbound"
+		await get_tree().create_timer(1.0).timeout
+		if not game_over: overlay.visible = false
 
 func _make_hud():
-    status=Label.new()
-    status.position=Vector2(24,18)
-    status.add_theme_font_size_override("font_size",25)
-    status.add_theme_color_override("font_color",Color.WHITE)
-    add_child(status)
-    var fire=Button.new()
-    fire.text="FIRE"
-    fire.size=Vector2(130,100)
-    fire.position=Vector2(1100,570)
-    fire.add_theme_font_size_override("font_size",26)
-    fire.pressed.connect(func(): if is_instance_valid(player): player.fire_requested=true)
-    add_child(fire)
-    var restart=Button.new()
-    restart.name="Restart"
-    restart.text="RESTART"
-    restart.size=Vector2(160,70)
-    restart.position=Vector2(560,320)
-    restart.visible=false
-    restart.pressed.connect(func(): get_tree().reload_current_scene())
-    add_child(restart)
-    var up=Button.new(); up.text="▲"; up.position=Vector2(110,545); up.size=Vector2(70,60)
-    var down=Button.new(); down.text="▼"; down.position=Vector2(110,625); down.size=Vector2(70,60)
-    var left=Button.new(); left.text="◀"; left.position=Vector2(35,585); left.size=Vector2(70,60)
-    var right=Button.new(); right.text="▶"; right.position=Vector2(185,585); right.size=Vector2(70,60)
-    for b in [up,down,left,right]:
-        add_child(b)
-    up.button_down.connect(func(): touch_vec=Vector2(0,-1))
-    up.button_up.connect(func(): touch_vec=Vector2.ZERO)
-    down.button_down.connect(func(): touch_vec=Vector2(0,1))
-    down.button_up.connect(func(): touch_vec=Vector2.ZERO)
-    left.button_down.connect(func(): touch_vec=Vector2(-1,0))
-    left.button_up.connect(func(): touch_vec=Vector2.ZERO)
-    right.button_down.connect(func(): touch_vec=Vector2(1,0))
-    right.button_up.connect(func(): touch_vec=Vector2.ZERO)
+	var layer = CanvasLayer.new()
+	add_child(layer)
+	var top = Panel.new()
+	top.position = Vector2(24,18)
+	top.size = Vector2(1232,58)
+	top.add_theme_stylebox_override("panel",_style("#111916","#45534a",14,0.92))
+	layer.add_child(top)
+	var brand = _label("TANK FRONTIER",22,"#e8eee7")
+	brand.position=Vector2(20,10); brand.size=Vector2(260,38); top.add_child(brand)
+	wave_label=_label("SECTOR 01",16,"#a9c5a9")
+	wave_label.position=Vector2(330,13); wave_label.size=Vector2(360,32); top.add_child(wave_label)
+	status_label=_label("ELIMINATIONS  0",16,"#f0c77b")
+	status_label.position=Vector2(750,13); status_label.size=Vector2(260,32); top.add_child(status_label)
+	hp_label=_label("ARMOR 100 / 100",16,"#9be0a1")
+	hp_label.position=Vector2(1000,13); hp_label.size=Vector2(210,32); top.add_child(hp_label)
+	pause_button=_button("Ⅱ",Vector2(68,54),Vector2(1180,82))
+	layer.add_child(pause_button)
+	pause_button.pressed.connect(_toggle_pause)
+	# Touch-friendly D-pad and firing action.
+	var dpad=Panel.new()
+	dpad.position=Vector2(28,505); dpad.size=Vector2(238,188)
+	dpad.add_theme_stylebox_override("panel",_style("#111916","#39463d",24,0.78))
+	layer.add_child(dpad)
+	_add_hold_button(dpad,"▲",Vector2(82,12),Vector2(70,54),Vector2.UP)
+	_add_hold_button(dpad,"◀",Vector2(14,72),Vector2(70,54),Vector2.LEFT)
+	_add_hold_button(dpad,"▼",Vector2(82,126),Vector2(70,54),Vector2.DOWN)
+	_add_hold_button(dpad,"▶",Vector2(154,72),Vector2(70,54),Vector2.RIGHT)
+	var fire=_button("FIRE",Vector2(142,112),Vector2(1090,566))
+	fire.add_theme_font_size_override("font_size",24)
+	fire.add_theme_color_override("font_color",Color("#241b0b"))
+	fire.add_theme_stylebox_override("normal",_style("#f2c56c","#ffe0a0",24,1))
+	fire.add_theme_stylebox_override("hover",_style("#ffda8b","#fff0c8",24,1))
+	layer.add_child(fire)
+	fire.pressed.connect(_fire)
+	overlay=ColorRect.new()
+	overlay.position=Vector2(0,0); overlay.size=Vector2(1280,720)
+	overlay.color=Color(0,0,0,0.68); overlay.visible=false
+	layer.add_child(overlay)
+	var panel=Panel.new(); panel.position=Vector2(390,230); panel.size=Vector2(500,260)
+	panel.add_theme_stylebox_override("panel",_style("#151d19","#596b5b",24,1)); overlay.add_child(panel)
+	overlay_title=_label("PAUSED",30,"#f0f3ed"); overlay_title.position=Vector2(30,34); overlay_title.size=Vector2(440,54); overlay_title.horizontal_alignment=HORIZONTAL_ALIGNMENT_CENTER; panel.add_child(overlay_title)
+	overlay_sub=_label("Battle paused",17,"#b8c5b8"); overlay_sub.position=Vector2(30,98); overlay_sub.size=Vector2(440,44); overlay_sub.horizontal_alignment=HORIZONTAL_ALIGNMENT_CENTER; panel.add_child(overlay_sub)
+	var resume=_button("CONTINUE",Vector2(220,58),Vector2(140,174)); panel.add_child(resume)
+	resume.pressed.connect(func():
+		if game_over: get_tree().reload_current_scene()
+		else: _toggle_pause()
+	)
+
+func _add_hold_button(parent:Control,caption:String,pos:Vector2,size:Vector2,dir:Vector2):
+	var b=_button(caption,size,pos)
+	b.add_theme_font_size_override("font_size",24)
+	parent.add_child(b)
+	b.button_down.connect(func(): touch_vec=dir)
+	b.button_up.connect(func(): touch_vec=Vector2.ZERO)
+	b.mouse_exited.connect(func(): if not Input.is_mouse_button_pressed(MOUSE_BUTTON_LEFT): touch_vec=Vector2.ZERO)
+
+func _fire():
+	if is_instance_valid(player) and not paused and not game_over:
+		player.fire_requested=true
+
+func _toggle_pause():
+	if game_over: return
+	paused=not paused
+	get_tree().paused=paused
+	overlay.visible=paused
+	overlay_title.text="PAUSED"
+	overlay_sub.text="Take a breath. Battle is frozen."
+	pause_button.text="▶" if paused else "Ⅱ"
+
+func _show_overlay(title:String,subtitle:String,button_text:String):
+	get_tree().paused=false
+	paused=false
+	overlay.visible=true
+	overlay_title.text=title
+	overlay_sub.text=subtitle
+	for child in overlay.get_children():
+		if child is Panel:
+			for c in child.get_children():
+				if c is Button: c.text=button_text
+
+func _label(text_value:String,size:int,color:String)->Label:
+	var l=Label.new()
+	l.text=text_value
+	l.add_theme_font_size_override("font_size",size)
+	l.add_theme_color_override("font_color",Color(color))
+	l.vertical_alignment=VERTICAL_ALIGNMENT_CENTER
+	return l
+
+func _button(caption:String,size:Vector2,pos:Vector2)->Button:
+	var b=Button.new()
+	b.text=caption; b.size=size; b.position=pos
+	b.add_theme_font_size_override("font_size",19)
+	b.add_theme_color_override("font_color",Color("#eaf0e8"))
+	b.add_theme_stylebox_override("normal",_style("#26332b","#526353",18,1))
+	b.add_theme_stylebox_override("hover",_style("#39483b","#8ba08a",18,1))
+	b.add_theme_stylebox_override("pressed",_style("#18211b","#b0c5a8",18,1))
+	return b
+
+func _style(fill:String,border:String,radius:int,alpha:float)->StyleBoxFlat:
+	var s=StyleBoxFlat.new()
+	s.bg_color=Color(fill); s.bg_color.a=alpha
+	s.border_color=Color(border)
+	s.set_border_width_all(1)
+	s.set_corner_radius_all(radius)
+	s.content_margin_left=12; s.content_margin_right=12
+	s.content_margin_top=8; s.content_margin_bottom=8
+	return s
