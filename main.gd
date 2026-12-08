@@ -704,11 +704,7 @@ func _show_garage_section(section: int) -> void:
 				var names := ["T-34-85  •  ВЫБРАТЬ", "ИС-2  •  ВЫБРАТЬ", "КВ-2  •  ВЫБРАТЬ"]
 				var pick := _button(panel, names[i], Vector2(38 + i * 225, 360), Vector2(210, 62), ["#455b47", "#6e5940", "#4b5c62"][i])
 				pick.add_theme_font_size_override("font_size", 12)
-				pick.pressed.connect(func(kind: int = i):
-					_select_tank(kind)
-					garage_section_overlay.queue_free()
-					garage_section_overlay = null
-			)
+				pick.pressed.connect(_select_tank_from_overlay.bind(i))
 		3:
 			var tree := _label("ЛИНИЯ СОВЕТСКОЙ ТЕХНИКИ\n\nT-34-85  ──▶  ИС-2  ──▶  КВ-2\n\nИсследование открывает новые машины и роли в бою. Сейчас доступны три базовые машины; развитие характеристик выполняется через улучшения в гараже.\n\nОПЫТ: %d XP" % experience, 17, "#d5dfd1")
 			tree.position = Vector2(38, 112)
@@ -730,6 +726,12 @@ func _show_garage_section(section: int) -> void:
 	footer.position = Vector2(38, 472)
 	footer.size = Vector2(400, 20)
 	panel.add_child(footer)
+
+func _select_tank_from_overlay(kind: int) -> void:
+	_select_tank(kind)
+	if is_instance_valid(garage_section_overlay):
+		garage_section_overlay.queue_free()
+	garage_section_overlay = null
 
 func _refresh_garage() -> void:
 	if not is_instance_valid(garage_wallet):
