@@ -146,6 +146,7 @@ func _game_over(_tank):
 	game_over = true
 	touch_vec = Vector2.ZERO
 	_show_overlay("TANK DISABLED", "Final score: %d  •  Sector %d" % [kills,wave], "REDEPLOY")
+	get_tree().paused = true
 
 func _show_wave_banner():
 	if is_instance_valid(overlay):
@@ -157,6 +158,7 @@ func _show_wave_banner():
 
 func _make_hud():
 	var layer = CanvasLayer.new()
+	layer.process_mode = Node.PROCESS_MODE_ALWAYS
 	add_child(layer)
 	var top = Panel.new()
 	top.position = Vector2(24,18)
