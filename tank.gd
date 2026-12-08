@@ -59,9 +59,17 @@ func _physics_process(delta: float) -> void:
 	hit_flash = maxf(0.0, hit_flash - delta)
 	var desired := Vector3.ZERO
 	if player_controlled:
+		# Blitz-style tracked steering: left stick controls throttle and hull rotation,
+		# rather than allowing the tank to slide sideways like a character.
 		var keyboard := Input.get_vector("ui_left", "ui_right", "ui_up", "ui_down")
 		var input_value := move_input if move_input.length() > 0.05 else keyboard
-		desired = Vector3(input_value.x, 0, input_value.y) * move_speed
+		var throttle := -input_value.y
+		var steering := input_value.x
+		if absf(steering) > 0.04:
+			var steering_factor := 0.42 + absf(throttle) * 0.58
+			rotation.y += steering * delta * 1.85 * steering_factor
+		var forward := -global_transform.basis.z
+		desired = forward * throttle * move_speed
 	elif is_instance_valid(target):
 		var offset := target.global_position - global_position
 		offset.y = 0.0
@@ -76,8 +84,9 @@ func _physics_process(delta: float) -> void:
 			desired = toward.rotated(Vector3.UP, 0.72) * move_speed * 0.52
 		if distance < 88.0 and reload <= 0.0:
 			_fire()
-	velocity.x = move_toward(velocity.x, desired.x, move_speed * 3.7 * delta)
-	velocity.z = move_toward(velocity.z, desired.z, move_speed * 3.7 * delta)
+	var acceleration := move_speed * (4.4 if player_controlled else 3.7)
+	velocity.x = move_toward(velocity.x, desired.x, acceleration * delta)
+	velocity.z = move_toward(velocity.z, desired.z, acceleration * delta)
 	velocity.y -= 24.0 * delta
 	move_and_slide()
 	var horizontal := Vector3(velocity.x, 0, velocity.z)
