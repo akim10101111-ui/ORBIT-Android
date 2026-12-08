@@ -103,6 +103,13 @@ func _physics_process(delta: float) -> void:
 			desired = toward.rotated(Vector3.UP, 0.72) * move_speed * 0.52 * mobility_factor
 		if distance < 88.0 and reload <= 0.0:
 			_fire()
+	else:
+		# Tanks keep advancing toward capture zones even when no enemy is spotted.
+		if has_capture_goal:
+			var objective_offset := capture_goal - global_position
+			objective_offset.y = 0.0
+			if objective_offset.length() > 9.0:
+				desired = objective_offset.normalized() * move_speed * mobility_factor
 	var acceleration := move_speed * (4.4 if player_controlled else 3.7)
 	velocity.x = move_toward(velocity.x, desired.x, acceleration * delta)
 	velocity.z = move_toward(velocity.z, desired.z, acceleration * delta)
@@ -205,20 +212,27 @@ func take_hit(amount: int, penetration: int, shell_direction: Vector3, incoming_
 	else:
 		armor_value = 82.0
 		facing_component = absf(local_source.x)
-	var effective_armor := armor_value * armor_multiplier / maxf(0.48, facing_component)
-	# A steeply angled plate or insufficient penetration causes a true ricochet.
-	if incoming_ammo != 2 and penetration < effective_armor * 0.72:
+	var impact_angle := rad_to_deg(acos(clampf(facing_component, 0.0, 1.0)))
+	# AP normalizes more than APCR; HE does not ricochet.
+	var normalization := 5.0 if incoming_ammo == 0 else 2.0
+	var effective_angle := maxf(0.0, impact_angle - normalization)
+	if incoming_ammo != 2 and impact_angle >= 70.0:
+		hit_flash = 0.12
+		return false
+	var effective_armor := armor_value * armor_multiplier / maxf(0.34, cos(deg_to_rad(effective_angle)))
+	var rolled_penetration := float(penetration) * randf_range(0.95, 1.05)
+	if incoming_ammo != 2 and rolled_penetration < effective_armor * 0.72:
 		hit_flash = 0.12
 		return false
 	var final_damage := amount
 	if incoming_ammo == 2:
 		if penetration < effective_armor:
 			final_damage = maxi(1, int(float(amount) * 0.38))
-	elif penetration < effective_armor * 0.65:
+	elif rolled_penetration < effective_armor * 0.65:
 		final_damage = maxi(1, int(float(amount) * 0.14))
-	elif penetration < effective_armor:
+	elif rolled_penetration < effective_armor:
 		final_damage = maxi(1, int(float(amount) * 0.48))
-	elif penetration > effective_armor * 1.35:
+	elif rolled_penetration > effective_armor * 1.35:
 		final_damage = int(float(amount) * 1.12)
 	hp = maxi(0, hp - final_damage)
 	hit_flash = 0.22
