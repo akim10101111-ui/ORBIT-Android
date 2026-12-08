@@ -50,6 +50,9 @@ var engine_upgrade_button: Button
 var armor_upgrade_button: Button
 var gun_upgrade_button: Button
 var garage_section_overlay: ColorRect
+var loading_overlay: ColorRect
+var loading_progress_fill: ColorRect
+var loading_status: Label
 
 func _ready() -> void:
 	process_mode = Node.PROCESS_MODE_ALWAYS
@@ -777,8 +780,62 @@ func _buy_upgrade(kind: String) -> void:
 	_refresh_garage()
 
 func _start_battle() -> void:
+	if is_instance_valid(loading_overlay):
+		loading_overlay.queue_free()
+	loading_overlay = ColorRect.new()
+	loading_overlay.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	loading_overlay.color = Color("#0b1113")
+	loading_overlay.mouse_filter = Control.MOUSE_FILTER_STOP
+	loading_overlay.process_mode = Node.PROCESS_MODE_ALWAYS
+	ui_root.add_child(loading_overlay)
+	var title := _label("ПОДГОТОВКА К БОЮ", 30, "#f0e9d8")
+	title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	title.position = Vector2(280, 220)
+	title.size = Vector2(720, 54)
+	loading_overlay.add_child(title)
+	var subtitle := _label("ЗАГРУЗКА АРЕНЫ  •  ПРОВЕРКА ТЕХНИКИ  •  РАЗВЁРТЫВАНИЕ КОМАНД", 12, "#a9b5aa")
+	subtitle.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	subtitle.position = Vector2(250, 286)
+	subtitle.size = Vector2(780, 30)
+	loading_overlay.add_child(subtitle)
+	var bar := ColorRect.new()
+	bar.position = Vector2(390, 350)
+	bar.size = Vector2(500, 10)
+	bar.color = Color("#293532")
+	loading_overlay.add_child(bar)
+	loading_progress_fill = ColorRect.new()
+	loading_progress_fill.size = Vector2(0, 10)
+	loading_progress_fill.color = Color("#c1d77d")
+	bar.add_child(loading_progress_fill)
+	loading_status = _label("ИНИЦИАЛИЗАЦИЯ БОЕВОЙ ЗОНЫ  •  0%", 11, "#d4c79f")
+	loading_status.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	loading_status.position = Vector2(350, 380)
+	loading_status.size = Vector2(580, 24)
+	loading_overlay.add_child(loading_status)
+	garage_screen.visible = false
+	overlay.visible = false
+	paused = true
+	get_tree().paused = true
+	var tween := create_tween()
+	tween.set_pause_mode(Tween.TWEEN_PAUSE_PROCESS)
+	tween.tween_method(_set_loading_progress, 0.0, 1.0, 1.65)
+	tween.tween_callback(_enter_battle_after_loading)
+
+func _set_loading_progress(value: float) -> void:
+	if not is_instance_valid(loading_progress_fill):
+		return
+	loading_progress_fill.size.x = 500.0 * value
+	var stages := ["ПРОВЕРКА ТЕХНИКИ", "ЗАГРУЗКА ЛАНДШАФТА", "РАССТАНОВКА КОМАНД", "АРЕНА ГОТОВА"]
+	var stage_index := mini(3, int(value * 4.0))
+	loading_status.text = "%s  •  %d%%" % [stages[stage_index], int(value * 100.0)]
+
+func _enter_battle_after_loading() -> void:
+	if is_instance_valid(loading_overlay):
+		loading_overlay.queue_free()
+	loading_overlay = null
 	if is_instance_valid(player):
 		player.hp = player.max_hp
+		player.dead = false
 	in_garage = false
 	garage_root.visible = false
 	arena_root.visible = true
@@ -791,9 +848,32 @@ func _start_battle() -> void:
 	game_over = false
 	kills = 0
 	wave = 1
-	garage_screen.visible = false
 	get_tree().paused = false
 	_start_wave()
+
+func _return_to_garage() -> void:
+	get_tree().paused = false
+	for unit in allies + enemies:
+		if is_instance_valid(unit):
+			unit.queue_free()
+	allies.clear()
+	enemies.clear()
+	if is_instance_valid(player):
+		player.dead = false
+		player.hp = player.max_hp
+		player.global_position = Vector3.ZERO
+		player.rotation = Vector3.ZERO
+	in_garage = true
+	paused = true
+	game_over = false
+	fire_held = false
+	move_vector = Vector2.ZERO
+	garage_root.visible = true
+	arena_root.visible = false
+	garage_screen.visible = true
+	overlay.visible = false
+	get_tree().paused = true
+	_refresh_garage()
 
 func _make_camera() -> void:
 	camera = Camera3D.new()
@@ -936,8 +1016,7 @@ func _make_hud() -> void:
 	action.add_theme_color_override("font_color", Color("#201a12"))
 	action.pressed.connect(func():
 		if game_over:
-			get_tree().paused = false
-			get_tree().reload_current_scene()
+			_return_to_garage()
 		else:
 			_toggle_pause()
 	)
