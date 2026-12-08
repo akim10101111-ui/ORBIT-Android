@@ -216,7 +216,49 @@ func _make_arena() -> void:
 	_add_cover(Vector3(0, 0.9, -73), Vector3(145, 1.8, 2), "#595f56")
 	_add_cover(Vector3(0, 0.9, 73), Vector3(145, 1.8, 2), "#595f56")
 	_add_cover(Vector3(-73, 0.9, 0), Vector3(2, 1.8, 145), "#595f56")
+
 	_add_cover(Vector3(73, 0.9, 0), Vector3(2, 1.8, 145), "#595f56")
+
+	# Three clearly readable battlefield objective beacons, visible from the follow camera.
+	var objective_data := [
+		{"id":"A", "pos":Vector3(-34, 0.12, -30), "color":Color("#69c8e8")},
+		{"id":"B", "pos":Vector3(0, 0.12, 0), "color":Color("#e6c46c")},
+		{"id":"C", "pos":Vector3(34, 0.12, 30), "color":Color("#df8067")}
+	]
+	for objective in objective_data:
+		var marker := MeshInstance3D.new()
+		var ring := TorusMesh.new()
+		ring.inner_radius = 3.2
+		ring.outer_radius = 3.65
+		marker.mesh = ring
+		marker.position = objective["pos"]
+		var beacon_mat := StandardMaterial3D.new()
+		beacon_mat.albedo_color = objective["color"]
+		beacon_mat.emission_enabled = true
+		beacon_mat.emission = objective["color"]
+		beacon_mat.emission_energy_multiplier = 0.65
+		beacon_mat.roughness = 0.35
+		marker.material_override = beacon_mat
+		add_child(marker)
+		var beacon := MeshInstance3D.new()
+		var pole := CylinderMesh.new()
+		pole.top_radius = 0.09
+		pole.bottom_radius = 0.14
+		pole.height = 3.4
+		beacon.mesh = pole
+		beacon.position = objective["pos"] + Vector3(0, 1.7, 0)
+		beacon.material_override = beacon_mat
+		add_child(beacon)
+		var flag := Label3D.new()
+		flag.text = objective["id"]
+		flag.position = objective["pos"] + Vector3(0, 4.0, 0)
+		flag.billboard = BaseMaterial3D.BILLBOARD_ENABLED
+		flag.font_size = 64
+		flag.modulate = objective["color"]
+		flag.outline_size = 8
+		flag.pixel_size = 0.012
+		add_child(flag)
+
 
 func _add_building(pos: Vector3, size: Vector3, color: String) -> void:
 	_add_static_box(pos, size, color)
