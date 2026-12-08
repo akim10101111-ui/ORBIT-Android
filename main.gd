@@ -143,7 +143,7 @@ func _process(delta: float) -> void:
 			if nearest:
 				target_label.text = "TARGET  •  %s  •  %dm" % [nearest.tank_name, int(player.global_position.distance_to(nearest.global_position))]
 			else:
-				target_label.text = "FREE AIM  •  NO HOSTILE CONTACT"
+				target_label.text = "НЕТ КОНТАКТА  •  ПОЗИЦИЯ НЕ ОБНАРУЖЕНА"
 			if fire_held:
 				player.ammo_type = selected_ammo
 				player.request_fire()
@@ -183,9 +183,14 @@ func _nearest_tank(source: Tank, candidates: Array[Tank]) -> Tank:
 	var best_distance := INF
 	for candidate in candidates:
 		if is_instance_valid(candidate) and not candidate.dead and not candidate.is_queued_for_deletion() and candidate != source:
-			var distance := source.global_position.distance_squared_to(candidate.global_position)
-			if distance < best_distance:
-				best_distance = distance
+			var distance := source.global_position.distance_to(candidate.global_position)
+			# Stationary vehicles are harder to spot; moving tanks reveal themselves sooner.
+			var concealment := 0.78 if candidate.velocity.length() < 1.0 else 1.0
+			if distance > 82.0 * concealment:
+				continue
+			var distance_squared := distance * distance
+			if distance_squared < best_distance:
+				best_distance = distance_squared
 				nearest = candidate
 	return nearest
 
