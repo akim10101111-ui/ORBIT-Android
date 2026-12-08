@@ -1,4 +1,4 @@
-name: Build Tank Frontier Android APK
+name: Build Tank Frontier 3D Android APK
 on:
   workflow_dispatch:
   push:
@@ -6,10 +6,13 @@ on:
 jobs:
   export:
     runs-on: ubuntu-24.04
-    timeout-minutes: 35
+    timeout-minutes: 40
     env:
       ANDROID_HOME: /usr/local/lib/android/sdk
       ANDROID_SDK_ROOT: /usr/local/lib/android/sdk
+      GODOT_ANDROID_KEYSTORE_DEBUG_PATH: build/debug.keystore
+      GODOT_ANDROID_KEYSTORE_DEBUG_USER: androiddebugkey
+      GODOT_ANDROID_KEYSTORE_DEBUG_PASSWORD: android
     steps:
       - uses: actions/checkout@v4
       - name: Set up Java 17
@@ -22,9 +25,8 @@ jobs:
         with:
           packages: "platform-tools"
       - name: Install Android platform and build tools
-        run: |
-          sdkmanager "platforms;android-34" "build-tools;34.0.0"
-      - name: Install Godot 4.3 and export templates
+        run: sdkmanager "platforms;android-34" "build-tools;34.0.0"
+      - name: Install Godot 4.3 and Android export templates
         uses: chickensoft-games/setup-godot@v2
         with:
           version: 4.3.0
@@ -43,17 +45,18 @@ jobs:
         run: |
           mkdir -p build
           keytool -genkeypair -v -keystore build/debug.keystore -storepass android -alias androiddebugkey -keypass android -keyalg RSA -keysize 2048 -validity 10000 -dname "CN=Android Debug,O=Android,C=US"
-      - name: Validate project and import resources
+      - name: Validate and import 3D project
         run: godot --headless --editor --path . --quit
-      - name: Export installable debug APK
+      - name: Export installable Android APK
         run: |
           set -o pipefail
           godot --headless --verbose --path . --export-debug "Android" build/TankFrontier.apk 2>&1 | tee build/export.log
           test -s build/TankFrontier.apk
+          file build/TankFrontier.apk
       - name: Upload APK
         uses: actions/upload-artifact@v4
         with:
-          name: TankFrontier-Android
+          name: TankFrontier-3D-Android
           path: build/TankFrontier.apk
           if-no-files-found: error
           retention-days: 14

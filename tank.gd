@@ -1,245 +1,207 @@
-extends CharacterBody2D
+extends CharacterBody3D
 class_name Tank
 
 signal destroyed(tank)
 
-const ShellScript = preload("res://shell.gd")
-
 @export var player_controlled := false
 @export var team := 0
-@export var hp := 120
-@export var move_speed := 190.0
-@export var reload_time := 0.82
+@export var hp := 500
+@export var move_speed := 9.0
+@export var reload_time := 1.3
 @export var tank_style := 0
 
-var max_hp := 120
+var max_hp := 500
+var shot_damage := 80
+var tank_name := "ARMORED VEHICLE"
+var target: Tank
+var move_input := Vector2.ZERO
+var aim_direction := Vector3(0, 0, -1)
 var reload := 0.0
-var aim := Vector2.UP
-var hull_angle := -PI / 2.0
-var target: Node2D
-var touch_move := Vector2.ZERO
-var touch_aim := Vector2.ZERO
-var fire_requested := false
-var arena := Rect2(40, 40, 1200, 640)
 var dead := false
-var shot_damage := 36
+var turret_pivot: Node3D
 var hit_flash := 0.0
-var recoil := 0.0
 
 func _ready() -> void:
-	max_hp = hp
+	max_hp = maxi(max_hp, hp)
 	collision_layer = 1
 	collision_mask = 1
-	var collision := CollisionShape2D.new()
-	var shape := RectangleShape2D.new()
-	shape.size = Vector2(48, 62) if tank_style == 0 else Vector2(56, 68)
-	collision.shape = shape
-	add_child(collision)
-	queue_redraw()
+	floor_snap_length = 0.35
+	var c := CollisionShape3D.new()
+	var s := BoxShape3D.new()
+	s.size = Vector3(2.75, 1.7, 4.15)
+	c.shape = s
+	c.position.y = 0.92
+	add_child(c)
+	_build_vehicle()
+
+func set_move_input(value: Vector2) -> void:
+	move_input = value.limit_length(1.0)
+
+func set_aim_direction(value: Vector3) -> void:
+	value.y = 0.0
+	if value.length() > 0.05:
+		aim_direction = value.normalized()
+
+func request_fire() -> void:
+	if not dead:
+		_fire()
 
 func _physics_process(delta: float) -> void:
 	if dead:
 		return
-
 	reload = maxf(0.0, reload - delta)
 	hit_flash = maxf(0.0, hit_flash - delta)
-	recoil = move_toward(recoil, 0.0, 90.0 * delta)
-
-	var desired_velocity := Vector2.ZERO
+	var desired := Vector3.ZERO
 	if player_controlled:
-		var keyboard := Input.get_vector("move_left", "move_right", "move_up", "move_down")
-		var movement := touch_move if touch_move.length() > 0.05 else keyboard
-		desired_velocity = movement * move_speed
-		if Input.is_action_just_pressed("fire"):
-			fire_requested = true
-		if touch_aim.length() > 0.08:
-			aim = touch_aim.normalized()
-		elif movement.length() > 0.08:
-			aim = movement.normalized()
-	else:
-		if is_instance_valid(target):
-			var to_target := target.global_position - global_position
-			var distance := to_target.length()
-			var toward := to_target.normalized()
-			if distance > 330.0:
-				desired_velocity = toward * move_speed
-			elif distance < 205.0:
-				desired_velocity = -toward * move_speed * 0.48
-			else:
-				desired_velocity = toward.rotated(0.62) * move_speed * 0.62
-			if distance > 0.1:
-				aim = toward
-			if reload <= 0.0 and distance < 690.0:
-				fire_requested = true
-
-	velocity = velocity.move_toward(desired_velocity, move_speed * 4.2 * delta)
+		var keyboard := Input.get_vector("ui_left", "ui_right", "ui_up", "ui_down")
+		var input_value := move_input if move_input.length() > 0.05 else keyboard
+		desired = Vector3(input_value.x, 0, input_value.y) * move_speed
+	elif is_instance_valid(target):
+		var offset := target.global_position - global_position
+		offset.y = 0.0
+		var distance := offset.length()
+		var toward := offset.normalized()
+		if distance > 29.0:
+			desired = toward * move_speed
+		elif distance < 15.0:
+			desired = -toward * move_speed * 0.42
+		else:
+			desired = toward.rotated(Vector3.UP, 0.72) * move_speed * 0.52
+		if distance < 88.0 and reload <= 0.0:
+			_fire()
+	velocity.x = move_toward(velocity.x, desired.x, move_speed * 3.7 * delta)
+	velocity.z = move_toward(velocity.z, desired.z, move_speed * 3.7 * delta)
+	velocity.y -= 24.0 * delta
 	move_and_slide()
+	var horizontal := Vector3(velocity.x, 0, velocity.z)
+	if horizontal.length() > 0.6:
+		rotation.y = lerp_angle(rotation.y, atan2(horizontal.x, -horizontal.z), minf(1.0, delta * 4.2))
+	if turret_pivot:
+		var yaw := atan2(aim_direction.x, -aim_direction.z)
+		turret_pivot.rotation.y = wrapf(yaw - rotation.y, -PI, PI)
 
-	if velocity.length() > 6.0:
-		hull_angle = lerp_angle(hull_angle, velocity.angle(), minf(1.0, delta * 7.5))
-	elif not player_controlled and aim.length() > 0.1:
-		hull_angle = lerp_angle(hull_angle, aim.angle(), minf(1.0, delta * 2.2))
-
-	global_position.x = clampf(global_position.x, arena.position.x + 30.0, arena.end.x - 30.0)
-	global_position.y = clampf(global_position.y, arena.position.y + 34.0, arena.end.y - 34.0)
-
-	if fire_requested:
-		shoot()
-		fire_requested = false
-
-	queue_redraw()
-
-func shoot() -> void:
-	if dead or reload > 0.0 or aim.length() < 0.1:
+func _fire() -> void:
+	if reload > 0.0 or dead:
 		return
 	reload = reload_time
-	recoil = 9.0
-	var projectile: Shell = ShellScript.new()
-	projectile.direction = aim.normalized()
-	projectile.team = team
-	projectile.damage = shot_damage
-	projectile.shell_color = Color("#f3c76f") if team == 0 else Color("#ff8b67")
-	get_tree().current_scene.add_child(projectile)
-	projectile.global_position = global_position + aim.normalized() * 48.0
+	var shell := preload("res://projectile_3d.gd").new()
+	shell.team = team
+	shell.damage = shot_damage
+	shell.direction = aim_direction.normalized()
+	shell.projectile_color = Color("#f4cd7b") if team == 0 else Color("#ff967b")
+	get_tree().current_scene.add_child(shell)
+	shell.global_position = global_position + Vector3(0, 1.7, 0) + aim_direction.normalized() * 2.65
+	var flash := OmniLight3D.new()
+	flash.light_color = shell.projectile_color
+	flash.light_energy = 2.5
+	flash.omni_range = 4.5
+	get_tree().current_scene.add_child(flash)
+	flash.global_position = shell.global_position
+	var tween := create_tween()
+	tween.tween_property(flash, "light_energy", 0.0, 0.12)
+	tween.tween_callback(flash.queue_free)
 
-func take_hit(damage: int) -> void:
+func take_damage(amount: int) -> void:
 	if dead:
 		return
-	hp -= damage
-	hit_flash = 0.16
+	hp = maxi(0, hp - amount)
+	hit_flash = 0.22
 	if hp <= 0:
-		hp = 0
 		dead = true
 		destroyed.emit(self)
 		queue_free()
-	else:
-		queue_redraw()
 
-func repair(amount: int) -> void:
-	if dead:
-		return
-	hp = mini(max_hp, hp + amount)
-	queue_redraw()
-
-func _draw() -> void:
-	var enemy := team != 0
-	var hull_color := Color("#6c9870") if not enemy else Color("#a85e50")
+func _build_vehicle() -> void:
+	var hull := Color("#657d50") if team == 0 else Color("#8a5947")
 	if tank_style == 1:
-		hull_color = Color("#788d70") if not enemy else Color("#b47754")
-	elif tank_style >= 2:
-		hull_color = Color("#647d68") if not enemy else Color("#98624f")
-	var hull_dark := hull_color.darkened(0.34)
-	var hull_light := hull_color.lightened(0.22)
-	var metal := Color("#aeb6a7")
-	var track_color := Color("#202725")
+		hull = Color("#8b7651") if team == 0 else Color("#9a6851")
+	elif tank_style == 2:
+		hull = Color("#64736c") if team == 0 else Color("#8e665c")
+	var body_mat := _mat(hull, 0.82)
+	var dark := _mat(hull.darkened(0.43), 0.95)
+	var light := _mat(hull.lightened(0.2), 0.75)
+	var rubber := _mat(Color("#171d1b"), 1.0)
+	var steel := _mat(Color("#414a44"), 0.78)
+	var metal := _mat(Color("#929b8e"), 0.6)
+	var glass := _mat(Color("#344f51"), 0.25)
 
-	# Soft ground shadow.
-	draw_set_transform(Vector2(4, 9), 0.0, Vector2(1.0, 1.18))
-	draw_circle(Vector2.ZERO, 32.0 if tank_style == 0 else 36.0, Color(0.02, 0.04, 0.035, 0.42))
-	draw_set_transform(Vector2.ZERO, hull_angle + PI / 2.0)
+	# Large track units with separate tread links and road wheels.
+	for side in [-1.0, 1.0]:
+		_box(self, Vector3(0.48, 0.9, 3.95), Vector3(side * 1.23, 0.52, 0), rubber)
+		_box(self, Vector3(0.08, 0.76, 3.62), Vector3(side * 1.49, 0.54, 0), steel)
+		for i in range(17):
+			var z := -1.78 + float(i) * 0.222
+			_box(self, Vector3(0.12, 0.085, 0.16), Vector3(side * 1.5, 0.97, z), metal if i % 3 == 0 else dark)
+			_box(self, Vector3(0.12, 0.085, 0.16), Vector3(side * 1.5, 0.12, z), dark)
+		for i in range(5):
+			var wz := -1.35 + float(i) * 0.675
+			_cylinder(self, 0.34, 0.18, 16, Vector3(side * 1.46, 0.52, wz), steel, Vector3(0, 0, PI / 2))
+			_cylinder(self, 0.17, 0.195, 16, Vector3(side * 1.47, 0.52, wz), metal, Vector3(0, 0, PI / 2))
+			_cylinder(self, 0.065, 0.205, 12, Vector3(side * 1.48, 0.52, wz), dark, Vector3(0, 0, PI / 2))
 
-	var half_width := 25.0 if tank_style == 0 else 29.0
-	var half_length := 32.0 if tank_style == 0 else 35.0
+	# Main hull, glacis, rear deck, exhaust vents and fenders.
+	_box(self, Vector3(2.28, 0.72, 3.38), Vector3(0, 1.0, 0.02), body_mat)
+	_box(self, Vector3(2.06, 0.22, 1.0), Vector3(0, 1.37, -1.12), light).rotation.x = deg_to_rad(-11)
+	_box(self, Vector3(1.94, 0.22, 0.82), Vector3(0, 1.36, 1.18), dark)
+	for i in range(5):
+		_box(self, Vector3(0.08, 0.035, 0.48), Vector3(-0.45 + float(i) * 0.22, 1.49, 1.16), steel)
+	for side in [-1.0, 1.0]:
+		_box(self, Vector3(0.28, 0.12, 3.65), Vector3(side * 1.12, 1.07, 0), dark)
+		_box(self, Vector3(0.16, 0.13, 0.12), Vector3(side * 0.82, 1.08, -1.73), _mat(Color("#e1c47b"), 0.3))
+		_box(self, Vector3(0.08, 0.06, 0.13), Vector3(side * 0.82, 1.08, -1.79), _mat(Color("#fff1c1"), 0.2))
+		_box(self, Vector3(0.12, 0.2, 0.72), Vector3(side * 1.16, 1.2, -0.9), light)
 
-	# Wide tracks with individual tread plates and road wheels.
-	for side in [-1, 1]:
-		var track_x := float(side) * (half_width - 3.0)
-		draw_rect(Rect2(track_x - 7.0, -half_length, 14.0, half_length * 2.0), Color("#111715"))
-		draw_rect(Rect2(track_x - 4.8, -half_length + 3.0, 9.6, half_length * 2.0 - 6.0), track_color)
-		for tread in range(8):
-			var tread_y := -half_length + 5.0 + float(tread) * ((half_length * 2.0 - 10.0) / 7.0)
-			draw_line(Vector2(track_x - 5.0, tread_y), Vector2(track_x + 5.0, tread_y), Color("#768078"), 1.6, true)
-		for wheel_y in [-22.0, -8.0, 8.0, 22.0]:
-			draw_circle(Vector2(track_x, wheel_y), 4.4, Color("#111715"))
-			draw_circle(Vector2(track_x, wheel_y), 2.5, Color("#778078"))
-			draw_circle(Vector2(track_x, wheel_y), 1.0, Color("#252e29"))
+	# Turret is a separate pivot and rotates independently from the hull.
+	turret_pivot = Node3D.new()
+	turret_pivot.position = Vector3(0, 1.48, -0.08)
+	add_child(turret_pivot)
+	_cylinder(turret_pivot, 0.91, 0.22, 32, Vector3.ZERO, dark)
+	_cylinder(turret_pivot, 0.79, 0.14, 32, Vector3(0, 0.14, 0), metal)
+	_box(turret_pivot, Vector3(1.72, 0.56, 1.9), Vector3(0, 0.38, 0.17), body_mat)
+	_box(turret_pivot, Vector3(1.45, 0.16, 0.48), Vector3(0, 0.72, -0.49), light).rotation.x = deg_to_rad(-8)
+	_box(turret_pivot, Vector3(0.52, 0.42, 0.32), Vector3(0, 0.42, -0.94), dark)
+	# Gun barrel, muzzle brake and mantlet.
+	var barrel_len := 2.7 if tank_style != 1 else 2.3
+	_cylinder(turret_pivot, 0.145 if tank_style == 0 else 0.19, barrel_len, 18, Vector3(0, 0.47, -2.35), metal, Vector3(PI / 2, 0, 0))
+	var muzzle_z := -3.72 if tank_style != 1 else -3.31
+	_cylinder(turret_pivot, 0.205, 0.34, 18, Vector3(0, 0.47, muzzle_z), dark, Vector3(PI / 2, 0, 0))
+	_box(turret_pivot, Vector3(0.38, 0.12, 0.33), Vector3(0, 0.47, muzzle_z - 0.12), dark)
+	# Commander hatch, optics, armor blocks and insignia.
+	_cylinder(turret_pivot, 0.27, 0.13, 20, Vector3(0, 0.72, 0.39), dark)
+	_cylinder(turret_pivot, 0.18, 0.12, 20, Vector3(0, 0.81, 0.39), light)
+	_box(turret_pivot, Vector3(0.08, 0.05, 0.18), Vector3(0, 0.91, 0.39), glass)
+	for side in [-1.0, 1.0]:
+		_box(turret_pivot, Vector3(0.22, 0.14, 0.42), Vector3(side * 0.64, 0.53, 0.52), dark)
+		_box(turret_pivot, Vector3(0.11, 0.1, 0.12), Vector3(side * 0.82, 0.37, -0.28), metal)
+	_box(turret_pivot, Vector3(0.48, 0.055, 0.22), Vector3(0, 0.69, 0.84), dark)
+	_box(turret_pivot, Vector3(0.22, 0.04, 0.08), Vector3(0, 0.73, 0.85), _mat(Color("#d8c28e"), 0.5))
 
-	# Armored hull silhouette and sloped glacis.
-	var hull := PackedVector2Array([
-		Vector2(-half_width + 7.0, -half_length),
-		Vector2(half_width - 7.0, -half_length),
-		Vector2(half_width, -half_length + 10.0),
-		Vector2(half_width - 1.0, half_length - 9.0),
-		Vector2(half_width - 9.0, half_length),
-		Vector2(-half_width + 9.0, half_length),
-		Vector2(-half_width + 1.0, half_length - 9.0),
-		Vector2(-half_width, -half_length + 10.0)
-	])
-	draw_colored_polygon(hull, hull_dark)
-	draw_colored_polygon(PackedVector2Array([
-		Vector2(-half_width + 5.0, -half_length + 3.0),
-		Vector2(half_width - 5.0, -half_length + 3.0),
-		Vector2(half_width - 4.0, half_length - 10.0),
-		Vector2(-half_width + 4.0, half_length - 10.0)
-	]), hull_color)
-	draw_colored_polygon(PackedVector2Array([
-		Vector2(-half_width + 7.0, -half_length + 5.0),
-		Vector2(half_width - 7.0, -half_length + 5.0),
-		Vector2(half_width - 11.0, -4.0),
-		Vector2(-half_width + 11.0, -4.0)
-	]), hull_light)
-	draw_line(Vector2(-half_width + 7.0, -half_length + 5.0), Vector2(half_width - 7.0, -half_length + 5.0), hull_color.lightened(0.28), 2.0, true)
-	draw_line(Vector2(-half_width + 7.0, half_length - 8.0), Vector2(half_width - 7.0, half_length - 8.0), hull_dark, 2.0, true)
+func _box(parent: Node3D, size: Vector3, pos: Vector3, material: Material) -> MeshInstance3D:
+	var item := MeshInstance3D.new()
+	var mesh := BoxMesh.new()
+	mesh.size = size
+	item.mesh = mesh
+	item.position = pos
+	item.material_override = material
+	parent.add_child(item)
+	return item
 
-	# Engine deck, vents, front lights and armor seams.
-	draw_rect(Rect2(-half_width + 8.0, half_length - 17.0, (half_width - 8.0) * 2.0, 7.0), hull_dark)
-	for vent in range(4):
-		var vent_x := -9.0 + float(vent) * 6.0
-		draw_line(Vector2(vent_x, half_length - 15.0), Vector2(vent_x, half_length - 11.0), Color("#252e29"), 1.5)
-	draw_circle(Vector2(-half_width + 7.0, -half_length + 9.0), 2.4, Color("#f1c96e"))
-	draw_circle(Vector2(half_width - 7.0, -half_length + 9.0), 2.4, Color("#f1c96e"))
-	draw_circle(Vector2(-half_width + 7.0, -half_length + 9.0), 1.0, Color("#fff2bd"))
-	draw_circle(Vector2(half_width - 7.0, -half_length + 9.0), 1.0, Color("#fff2bd"))
+func _cylinder(parent: Node3D, radius: float, height: float, segments: int, pos: Vector3, material: Material, rotation_value: Vector3 = Vector3.ZERO) -> MeshInstance3D:
+	var item := MeshInstance3D.new()
+	var mesh := CylinderMesh.new()
+	mesh.top_radius = radius
+	mesh.bottom_radius = radius
+	mesh.height = height
+	mesh.radial_segments = segments
+	item.mesh = mesh
+	item.position = pos
+	item.rotation = rotation_value
+	item.material_override = material
+	parent.add_child(item)
+	return item
 
-	# Turret and gun rotate independently from the hull.
-	draw_set_transform(Vector2.ZERO, aim.angle() + PI / 2.0)
-	var turret_width := 17.0 if tank_style == 0 else (20.0 if tank_style == 1 else 22.0)
-	var barrel_end := -57.0 if tank_style < 2 else -61.0
-	draw_line(Vector2(0, -7.0 + recoil * 0.42), Vector2(0, barrel_end + recoil), Color("#151b18"), 16.0, true)
-	draw_line(Vector2(0, -8.0 + recoil * 0.42), Vector2(0, barrel_end + recoil), Color("#66746a"), 10.0, true)
-	draw_line(Vector2(-2.0, -14.0 + recoil * 0.42), Vector2(-2.0, barrel_end + 5.0 + recoil), Color("#a1aa9c"), 2.0, true)
-	draw_rect(Rect2(-7.0, barrel_end - 1.0 + recoil, 14.0, 7.0), Color("#252d28"))
-	draw_rect(Rect2(-5.0, barrel_end + 1.0 + recoil, 10.0, 2.0), Color("#899488"))
-
-	var turret := PackedVector2Array([
-		Vector2(-turret_width + 3.0, 5.0),
-		Vector2(-turret_width, -9.0),
-		Vector2(-turret_width + 6.0, -20.0),
-		Vector2(turret_width - 6.0, -20.0),
-		Vector2(turret_width, -9.0),
-		Vector2(turret_width - 3.0, 5.0),
-		Vector2(0.0, 14.0)
-	])
-	draw_colored_polygon(turret, hull_dark)
-	draw_colored_polygon(PackedVector2Array([
-		Vector2(-turret_width + 4.0, 3.0),
-		Vector2(-turret_width + 2.0, -9.0),
-		Vector2(-turret_width + 7.0, -17.0),
-		Vector2(turret_width - 7.0, -17.0),
-		Vector2(turret_width - 2.0, -9.0),
-		Vector2(turret_width - 4.0, 3.0),
-		Vector2(0.0, 10.0)
-	]), hull_color.lightened(0.08))
-	draw_line(Vector2(-turret_width + 7.0, -16.0), Vector2(turret_width - 7.0, -16.0), hull_light, 2.0, true)
-	draw_circle(Vector2.ZERO, 11.0 if tank_style < 2 else 13.0, hull_dark)
-	draw_circle(Vector2.ZERO, 8.0 if tank_style < 2 else 10.0, hull_color)
-	draw_circle(Vector2.ZERO, 4.0, hull_light)
-	draw_circle(Vector2(0, 1), 2.0, Color("#26302a"))
-
-	# Commander hatch and optics.
-	draw_rect(Rect2(-6.0, -7.0, 12.0, 5.0), hull_dark)
-	draw_rect(Rect2(-4.0, -6.0, 8.0, 2.0), hull_light)
-	draw_rect(Rect2(-turret_width + 5.0, -3.0, 4.0, 3.0), Color("#26332c"))
-	draw_rect(Rect2(turret_width - 9.0, -3.0, 4.0, 3.0), Color("#26332c"))
-	draw_set_transform(Vector2.ZERO, 0.0)
-
-	# Team markings and a clear, compact armor indicator.
-	var mark_color := Color("#e6d39a") if not enemy else Color("#f0a08a")
-	draw_rect(Rect2(-6.0, 23.0, 12.0, 3.0), mark_color)
-	draw_rect(Rect2(-29.0, -48.0, 58.0, 6.0), Color("#111715"))
-	var ratio := clampf(float(hp) / float(max_hp), 0.0, 1.0)
-	var bar_color := Color("#80d58b") if not enemy else Color("#e77965")
-	draw_rect(Rect2(-28.0, -47.0, 56.0 * ratio, 4.0), bar_color)
-
-	if hit_flash > 0.0:
-		draw_rect(Rect2(-half_width + 5.0, -half_length + 4.0, (half_width - 5.0) * 2.0, (half_length - 5.0) * 2.0), Color(1.0, 0.92, 0.78, hit_flash * 2.5))
+func _mat(color: Color, roughness: float) -> StandardMaterial3D:
+	var item := StandardMaterial3D.new()
+	item.albedo_color = color
+	item.roughness = roughness
+	return item

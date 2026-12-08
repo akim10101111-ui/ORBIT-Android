@@ -4,7 +4,7 @@ config_version=5
 config/name="Tank Frontier"
 run/main_scene="res://Main.tscn"
 config/features=PackedStringArray("4.3", "GL Compatibility")
-config/description="Mobile tank arena prototype"
+config/description="Third-person 3D armored combat game for Android"
 
 [display]
 window/size/viewport_width=1280
@@ -15,4 +15,6 @@ window/handheld/orientation=1
 [rendering]
 renderer/rendering_method="gl_compatibility"
 renderer/rendering_method.mobile="gl_compatibility"
+textures/vram_compression/import_etc2_astc=true
 textures/default_filters/use_nearest_mipmap_filter=false
+environment/defaults/default_clear_color=Color(0.18, 0.22, 0.2, 1)
