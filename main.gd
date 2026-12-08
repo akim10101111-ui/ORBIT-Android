@@ -1,8 +1,14 @@
 extends Node3D
 
 const TankScript = preload("res://tank.gd")
+const RadarScript = preload("res://radar.gd")
 var player: Tank
 var enemies: Array[Tank] = []
+var allies: Array[Tank] = []
+var player_destroyed := false
+var battle_time := 0.0
+var battle_timer_label: Label
+var radar_control: Control
 var kills := 0
 var wave := 1
 var paused := false
@@ -50,34 +56,61 @@ func _ready() -> void:
 	get_tree().paused = true
 
 func _process(delta: float) -> void:
-	if not is_instance_valid(player) or game_over:
+	if game_over:
 		return
 	if not paused:
-		player.set_move_input(move_vector)
-		var nearest: Tank
-		var best := INF
-		for enemy in enemies:
-			if is_instance_valid(enemy) and not enemy.is_queued_for_deletion():
-				var distance := player.global_position.distance_to(enemy.global_position)
-				if distance < best:
-					best = distance
-					nearest = enemy
-		if nearest:
-			var direction := nearest.global_position - player.global_position
-			direction.y = 0
-			player.set_aim_direction(direction.normalized().rotated(Vector3.UP, aim_yaw_offset))
-			target_label.text = "TARGET  •  %s  •  %dm" % [nearest.tank_name, int(best)]
+		battle_time += delta
+		var living_team: Array[Tank] = []
+		if is_instance_valid(player) and not player.dead:
+			player.set_move_input(move_vector)
+			living_team.append(player)
+			var nearest := _nearest_tank(player, enemies)
+			if nearest:
+				var direction := nearest.global_position - player.global_position
+				direction.y = 0.0
+				player.set_aim_direction(direction.normalized().rotated(Vector3.UP, aim_yaw_offset))
+				target_label.text = "TARGET  •  %s  •  %dm" % [nearest.tank_name, int(player.global_position.distance_to(nearest.global_position))]
+			else:
+				target_label.text = "NO HOSTILE CONTACT"
+			if fire_held:
+				player.request_fire()
+			hp_label.text = "HULL  %d / %d" % [player.hp, player.max_hp]
+			if is_instance_valid(health_fill):
+				health_fill.size.x = 276.0 * float(player.hp) / float(player.max_hp)
+				health_fill.color = Color("#8dbe83") if player.hp > player.max_hp * 0.5 else (Color("#d6aa59") if player.hp > player.max_hp * 0.25 else Color("#d36e5c"))
 		else:
-			target_label.text = "NO HOSTILE CONTACT"
-		if fire_held:
-			player.request_fire()
-		hp_label.text = "HULL  %d / %d" % [player.hp, player.max_hp]
-		if is_instance_valid(health_fill):
-			health_fill.size.x = 276.0 * float(player.hp) / float(player.max_hp)
-			health_fill.color = Color("#8dbe83") if player.hp > player.max_hp * 0.5 else (Color("#d6aa59") if player.hp > player.max_hp * 0.25 else Color("#d36e5c"))
+			hp_label.text = "HULL DESTROYED  •  SPECTATING"
+			health_fill.size.x = 0.0
+
+		for ally in allies:
+			if is_instance_valid(ally) and not ally.dead:
+				living_team.append(ally)
+				ally.target = _nearest_tank(ally, enemies)
+		for enemy in enemies:
+			if is_instance_valid(enemy) and not enemy.dead:
+				enemy.target = _nearest_tank(enemy, living_team)
+
 		status_label.text = "DESTROYED  %02d" % kills
-		wave_label.text = "OPERATION  %02d     HOSTILES  %02d" % [wave, enemies.size()]
+		wave_label.text = "TEAM  %02d / 07     ENEMIES  %02d / 07" % [living_team.size(), enemies.size()]
+		if is_instance_valid(battle_timer_label):
+			var total_seconds := int(battle_time)
+			battle_timer_label.text = "%02d:%02d" % [int(total_seconds / 60), total_seconds % 60]
+		if radar_control and radar_control.has_method("set_units"):
+			radar_control.set_units(player if is_instance_valid(player) else null, allies, enemies)
+		if living_team.is_empty():
+			_finish_battle(false)
 	_update_camera(delta)
+
+func _nearest_tank(source: Tank, candidates: Array[Tank]) -> Tank:
+	var nearest: Tank
+	var best_distance := INF
+	for candidate in candidates:
+		if is_instance_valid(candidate) and not candidate.dead and not candidate.is_queued_for_deletion() and candidate != source:
+			var distance := source.global_position.distance_squared_to(candidate.global_position)
+			if distance < best_distance:
+				best_distance = distance
+				nearest = candidate
+	return nearest
 
 func _input(event: InputEvent) -> void:
 	if paused or game_over:
@@ -258,9 +291,38 @@ func _spawn_player() -> void:
 	add_child(player)
 
 func _start_wave() -> void:
-	var positions := [Vector3(-40, 0, -44), Vector3(0, 0, -50), Vector3(40, 0, -44), Vector3(-53, 0, 0), Vector3(53, 0, 0), Vector3(-35, 0, -8), Vector3(35, 0, -8)]
-	for i in range(mini(3 + wave, 7)):
-		_spawn_enemy(i, positions[i])
+	allies.clear()
+	enemies.clear()
+	player_destroyed = false
+	battle_time = 0.0
+	var ally_positions := [
+		Vector3(-25, 0, 56), Vector3(-17, 0, 62), Vector3(-8, 0, 59),
+		Vector3(8, 0, 59), Vector3(17, 0, 62), Vector3(25, 0, 56)
+	]
+	for i in range(6):
+		_spawn_ally(i, ally_positions[i])
+	var enemy_positions := [
+		Vector3(-43, 0, -45), Vector3(-27, 0, -54), Vector3(-9, 0, -58),
+		Vector3(9, 0, -58), Vector3(27, 0, -54), Vector3(43, 0, -45),
+		Vector3(0, 0, -31)
+	]
+	for i in range(7):
+		_spawn_enemy(i, enemy_positions[i])
+
+func _spawn_ally(index: int, pos: Vector3) -> void:
+	var ally: Tank = TankScript.new()
+	ally.team = 0
+	ally.tank_name = ["M-02 SCOUT", "H-03 GUARDIAN", "D-04 SUPPORT"][index % 3]
+	ally.tank_style = index % 3
+	ally.position = pos
+	ally.hp = [520, 920, 640][index % 3]
+	ally.max_hp = ally.hp
+	ally.move_speed = [10.0, 7.4, 8.8][index % 3]
+	ally.reload_time = [1.35, 1.9, 1.65][index % 3]
+	ally.shot_damage = [72, 110, 92][index % 3]
+	ally.destroyed.connect(_on_ally_destroyed)
+	add_child(ally)
+	allies.append(ally)
 
 func _spawn_enemy(index: int, pos: Vector3) -> void:
 	if game_over:
@@ -294,28 +356,38 @@ func _spawn_enemy(index: int, pos: Vector3) -> void:
 func _on_enemy_destroyed(tank: Tank) -> void:
 	enemies.erase(tank)
 	kills += 1
-	credits += 100 + wave * 25
-	experience += 45
+	credits += 120
+	experience += 50
 	_save_profile()
 	if enemies.is_empty() and not game_over:
-		_wave_cleared()
+		_finish_battle(true)
 
-func _wave_cleared() -> void:
-	credits += 250 + wave * 50
-	experience += 100
-	_save_profile()
-	wave += 1
-	target_label.text = "SECTOR SECURED  •  REINFORCEMENTS INBOUND"
-	await get_tree().create_timer(2.0).timeout
-	if not game_over and not paused:
-		_start_wave()
+func _on_ally_destroyed(tank: Tank) -> void:
+	allies.erase(tank)
 
-func _on_player_destroyed(_tank: Tank) -> void:
+func _finish_battle(victory: bool) -> void:
+	if game_over:
+		return
 	game_over = true
 	fire_held = false
 	move_vector = Vector2.ZERO
+	if victory:
+		credits += 1200
+		experience += 500
+		_show_overlay("VICTORY  •  ENEMY TEAM DESTROYED", "7v7 battle complete  •  %d kills  •  +1200 credits" % kills, "GARAGE")
+	else:
+		_show_overlay("DEFEAT  •  TEAM ELIMINATED", "Battle ended  •  %d kills  •  %d enemies remain" % [kills, enemies.size()], "GARAGE")
+	_save_profile()
 	get_tree().paused = true
-	_show_overlay("TANK DESTROYED", "Combat score %d   •   Operation %02d" % [kills, wave], "GARAGE")
+
+func _on_player_destroyed(_tank: Tank) -> void:
+	player_destroyed = true
+	fire_held = false
+	move_vector = Vector2.ZERO
+	if allies.is_empty():
+		_finish_battle(false)
+	else:
+		target_label.text = "TANK DESTROYED  •  SPECTATING ALLIES"
 
 
 func _load_profile() -> void:
@@ -487,12 +559,19 @@ func _make_camera() -> void:
 	camera.look_at(player.global_position + Vector3(0, 1, 0), Vector3.UP)
 
 func _update_camera(delta: float) -> void:
-	if not is_instance_valid(player) or not is_instance_valid(camera):
+	if not is_instance_valid(camera):
 		return
-	var forward := Vector3(sin(player.rotation.y), 0, -cos(player.rotation.y))
-	var desired := player.global_position - forward * 13.5 + Vector3(0, 8.2, 0)
+	var followed: Tank
+	if is_instance_valid(player):
+		followed = player
+	elif not allies.is_empty() and is_instance_valid(allies[0]):
+		followed = allies[0]
+	else:
+		return
+	var forward := Vector3(sin(followed.rotation.y), 0, -cos(followed.rotation.y))
+	var desired := followed.global_position - forward * 13.5 + Vector3(0, 8.2, 0)
 	camera.global_position = camera.global_position.lerp(desired, clampf(delta * 4.8, 0, 1))
-	camera.look_at(player.global_position + Vector3(0, 1.2, 0) + forward * 2.3, Vector3.UP)
+	camera.look_at(followed.global_position + Vector3(0, 1.2, 0) + forward * 2.3, Vector3.UP)
 
 func _make_hud() -> void:
 	var layer := CanvasLayer.new()
@@ -554,6 +633,16 @@ func _make_hud() -> void:
 	fire.add_theme_color_override("font_color", Color("#201b13"))
 	fire.button_down.connect(func(): fire_held = true)
 	fire.button_up.connect(func(): fire_held = false)
+	var timer_panel := _panel(battle_ui, Vector2(940, 18), Vector2(150, 58), "#121a1d", "#728078")
+	battle_timer_label = _label("00:00", 22, "#f1ead8")
+	battle_timer_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	battle_timer_label.position = Vector2(10, 4)
+	battle_timer_label.size = Vector2(130, 48)
+	timer_panel.add_child(battle_timer_label)
+	radar_control = RadarScript.new()
+	radar_control.position = Vector2(940, 92)
+	radar_control.size = Vector2(190, 145)
+	battle_ui.add_child(radar_control)
 	var hint := _label("DRAG RIGHT SIDE TO AIM", 11, "#d4d0bd")
 	hint.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
 	hint.position = Vector2(780, 674)
