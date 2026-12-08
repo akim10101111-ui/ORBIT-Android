@@ -2,6 +2,10 @@ extends Node3D
 
 const TankScript = preload("res://tank.gd")
 const RadarScript = preload("res://radar.gd")
+const JoystickScript = preload("res://mobile_joystick.gd")
+var arena_root: Node3D
+var garage_root: Node3D
+var joystick_control: Control
 var player: Tank
 var enemies: Array[Tank] = []
 var allies: Array[Tank] = []
@@ -16,6 +20,7 @@ var game_over := false
 var move_vector := Vector2.ZERO
 var held_directions: Dictionary = {}
 var aim_yaw_offset := 0.0
+var aim_pitch_offset := 0.0
 var camera: Camera3D
 var status_label: Label
 var hp_label: Label
@@ -46,15 +51,20 @@ var armor_upgrade_button: Button
 var gun_upgrade_button: Button
 
 func _ready() -> void:
+	process_mode = Node.PROCESS_MODE_ALWAYS
 	randomize()
 	_load_profile()
 	_make_environment()
 	_make_arena()
+	_make_garage_environment()
+	arena_root.visible = false
 	_spawn_player()
+	player.position = Vector3.ZERO
 	_make_camera()
 	_make_hud()
 	_make_garage()
 	in_garage = true
+	paused = true
 	get_tree().paused = true
 
 func _process(delta: float) -> void:
@@ -67,13 +77,14 @@ func _process(delta: float) -> void:
 			player.set_move_input(move_vector)
 			living_team.append(player)
 			var nearest := _nearest_tank(player, enemies)
+			var aim_yaw := player.rotation.y + aim_yaw_offset
+			var horizontal_scale := cos(aim_pitch_offset)
+			var manual_aim := Vector3(sin(aim_yaw) * horizontal_scale, sin(aim_pitch_offset), -cos(aim_yaw) * horizontal_scale)
+			player.set_aim_direction(manual_aim.normalized())
 			if nearest:
-				var direction := nearest.global_position - player.global_position
-				direction.y = 0.0
-				player.set_aim_direction(direction.normalized().rotated(Vector3.UP, aim_yaw_offset))
 				target_label.text = "TARGET  •  %s  •  %dm" % [nearest.tank_name, int(player.global_position.distance_to(nearest.global_position))]
 			else:
-				target_label.text = "NO HOSTILE CONTACT"
+				target_label.text = "FREE AIM  •  NO HOSTILE CONTACT"
 			if fire_held:
 				player.ammo_type = selected_ammo
 				player.request_fire()
@@ -119,10 +130,12 @@ func _input(event: InputEvent) -> void:
 	if paused or game_over:
 		return
 	var size := get_viewport().get_visible_rect().size
-	if event is InputEventScreenDrag and event.position.x > size.x * 0.56 and event.position.y < size.y - 185.0:
-		aim_yaw_offset = clampf(aim_yaw_offset - event.relative.x * 0.0065, -1.35, 1.35)
+	if event is InputEventScreenDrag and event.position.x > size.x * 0.55 and event.position.y < size.y - 150.0:
+		aim_yaw_offset = wrapf(aim_yaw_offset - event.relative.x * 0.0065, -PI, PI)
+		aim_pitch_offset = clampf(aim_pitch_offset - event.relative.y * 0.0042, deg_to_rad(-12.0), deg_to_rad(20.0))
 	elif event is InputEventMouseMotion and Input.is_mouse_button_pressed(MOUSE_BUTTON_RIGHT):
-		aim_yaw_offset = clampf(aim_yaw_offset - event.relative.x * 0.0045, -1.35, 1.35)
+		aim_yaw_offset = wrapf(aim_yaw_offset - event.relative.x * 0.0045, -PI, PI)
+		aim_pitch_offset = clampf(aim_pitch_offset - event.relative.y * 0.0035, deg_to_rad(-12.0), deg_to_rad(20.0))
 	elif event is InputEventKey and event.pressed and event.keycode == KEY_ESCAPE:
 		_toggle_pause()
 
@@ -164,7 +177,10 @@ func _make_arena() -> void:
 	floor_collision.shape = floor_shape
 	floor_collision.position.y = -0.28
 	floor_body.add_child(floor_collision)
-	add_child(floor_body)
+	arena_root = Node3D.new()
+	arena_root.name = "BattleArena"
+	add_child(arena_root)
+	arena_root.add_child(floor_body)
 	var ground := MeshInstance3D.new()
 	var plane := PlaneMesh.new()
 	plane.size = Vector2(156, 156)
@@ -172,7 +188,7 @@ func _make_arena() -> void:
 	ground.position.y = -0.04
 	ground.material_override = _mat("#77745c", 1.0)
 	ground.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	add_child(ground)
+	arena_root.add_child(ground)
 
 	_add_flat(Vector3(0, -0.005, 0), Vector3(13, 0.05, 150), "#55584f")
 	_add_flat(Vector3(-31, -0.005, 0), Vector3(5.5, 0.05, 150), "#696754")
@@ -210,55 +226,13 @@ func _make_arena() -> void:
 		rock.position = Vector3(cos(a) * d, sphere.radius * 0.22, sin(a) * d)
 		rock.scale = Vector3(randf_range(1, 1.8), 0.65, randf_range(0.8, 1.5))
 		rock.material_override = _mat("#716f5d", 1.0)
-		add_child(rock)
+		arena_root.add_child(rock)
 	for pos in [Vector3(-61, 0, -58), Vector3(61, 0, -58), Vector3(-61, 0, 58), Vector3(61, 0, 58)]:
 		_add_watchtower(pos)
 	_add_cover(Vector3(0, 0.9, -73), Vector3(145, 1.8, 2), "#595f56")
 	_add_cover(Vector3(0, 0.9, 73), Vector3(145, 1.8, 2), "#595f56")
 	_add_cover(Vector3(-73, 0.9, 0), Vector3(2, 1.8, 145), "#595f56")
-
 	_add_cover(Vector3(73, 0.9, 0), Vector3(2, 1.8, 145), "#595f56")
-
-	# Three clearly readable battlefield objective beacons, visible from the follow camera.
-	var objective_data := [
-		{"id":"A", "pos":Vector3(-34, 0.12, -30), "color":Color("#69c8e8")},
-		{"id":"B", "pos":Vector3(0, 0.12, 0), "color":Color("#e6c46c")},
-		{"id":"C", "pos":Vector3(34, 0.12, 30), "color":Color("#df8067")}
-	]
-	for objective in objective_data:
-		var marker := MeshInstance3D.new()
-		var ring := TorusMesh.new()
-		ring.inner_radius = 3.2
-		ring.outer_radius = 3.65
-		marker.mesh = ring
-		marker.position = objective["pos"]
-		var beacon_mat := StandardMaterial3D.new()
-		beacon_mat.albedo_color = objective["color"]
-		beacon_mat.emission_enabled = true
-		beacon_mat.emission = objective["color"]
-		beacon_mat.emission_energy_multiplier = 0.65
-		beacon_mat.roughness = 0.35
-		marker.material_override = beacon_mat
-		add_child(marker)
-		var beacon := MeshInstance3D.new()
-		var pole := CylinderMesh.new()
-		pole.top_radius = 0.09
-		pole.bottom_radius = 0.14
-		pole.height = 3.4
-		beacon.mesh = pole
-		beacon.position = objective["pos"] + Vector3(0, 1.7, 0)
-		beacon.material_override = beacon_mat
-		add_child(beacon)
-		var flag := Label3D.new()
-		flag.text = objective["id"]
-		flag.position = objective["pos"] + Vector3(0, 4.0, 0)
-		flag.billboard = BaseMaterial3D.BILLBOARD_ENABLED
-		flag.font_size = 64
-		flag.modulate = objective["color"]
-		flag.outline_size = 8
-		flag.pixel_size = 0.012
-		add_child(flag)
-
 
 func _add_building(pos: Vector3, size: Vector3, color: String) -> void:
 	_add_static_box(pos, size, color)
@@ -294,7 +268,7 @@ func _add_mesh(pos: Vector3, size: Vector3, color: String, mat: Material = null)
 	instance.mesh = mesh
 	instance.position = pos
 	instance.material_override = mat if mat else _mat(color, 0.92)
-	add_child(instance)
+	arena_root.add_child(instance)
 	return instance
 
 func _add_static_box(pos: Vector3, size: Vector3, color: String) -> void:
@@ -311,7 +285,7 @@ func _add_static_box(pos: Vector3, size: Vector3, color: String) -> void:
 	mesh.mesh = box
 	mesh.material_override = _mat(color, 0.92)
 	body.add_child(mesh)
-	add_child(body)
+	arena_root.add_child(body)
 
 func _mat(color: Variant, roughness: float = 0.82) -> StandardMaterial3D:
 	var material := StandardMaterial3D.new()
@@ -322,6 +296,7 @@ func _mat(color: Variant, roughness: float = 0.82) -> StandardMaterial3D:
 func _spawn_player() -> void:
 	var stats := _selected_tank_stats()
 	player = TankScript.new()
+	player.process_mode = Node.PROCESS_MODE_PAUSABLE
 	player.player_controlled = true
 	player.team = 0
 	player.tank_name = str(stats["name"])
@@ -332,7 +307,7 @@ func _spawn_player() -> void:
 	player.reload_time = float(stats["reload"])
 	player.shot_damage = int(stats["damage"])
 	player.armor_multiplier = float(stats["armor"])
-	player.position = Vector3(0, 0, 45)
+	player.position = Vector3.ZERO if in_garage else Vector3(0, 0, 45)
 	player.destroyed.connect(_on_player_destroyed)
 	add_child(player)
 
@@ -357,8 +332,9 @@ func _start_wave() -> void:
 
 func _spawn_ally(index: int, pos: Vector3) -> void:
 	var ally: Tank = TankScript.new()
+	ally.process_mode = Node.PROCESS_MODE_PAUSABLE
 	ally.team = 0
-	ally.tank_name = ["M-02 SCOUT", "H-03 GUARDIAN", "D-04 SUPPORT"][index % 3]
+	ally.tank_name = ["T-34-85", "ИС-2", "КВ-2"][index % 3]
 	ally.tank_style = index % 3
 	ally.position = pos
 	ally.hp = [520, 920, 640][index % 3]
@@ -375,11 +351,12 @@ func _spawn_enemy(index: int, pos: Vector3) -> void:
 	if game_over:
 		return
 	var enemy: Tank = TankScript.new()
+	enemy.process_mode = Node.PROCESS_MODE_PAUSABLE
 	enemy.team = 1
 	enemy.target = player
 	enemy.position = pos
 	enemy.tank_style = index % 3
-	enemy.tank_name = ["T-34 SCOUT", "KV-2 HEAVY", "SU-76 HUNTER"][index % 3]
+	enemy.tank_name = ["T-34-85", "ИС-2", "КВ-2"][index % 3]
 	if enemy.tank_style == 0:
 		enemy.hp = 390 + wave * 20
 		enemy.move_speed = 10.4
@@ -465,83 +442,168 @@ func _selected_tank_stats() -> Dictionary:
 	var stats := {}
 	match selected_tank:
 		0:
-			stats = {"name": "M-01 VANGUARD", "hp": 780, "speed": 12.5, "reload": 0.82, "damage": 145, "role": "LIGHT TANK  •  FAST FLANKER"}
+			stats = {"name": "T-34-85", "hp": 780, "speed": 12.5, "reload": 0.82, "damage": 145, "role": "СРЕДНИЙ ТАНК  •  МОБИЛЬНАЯ ПОДДЕРЖКА"}
 		1:
-			stats = {"name": "H-07 IRONCLAD", "hp": 1300, "speed": 8.8, "reload": 1.55, "damage": 220, "role": "HEAVY TANK  •  FRONTLINE ARMOR"}
+			stats = {"name": "ИС-2", "hp": 1300, "speed": 8.8, "reload": 1.55, "damage": 220, "role": "ТЯЖЁЛЫЙ ТАНК  •  БРОНЯ И ПРОРЫВ"}
 		2:
-			stats = {"name": "D-12 SHARPSHOT", "hp": 650, "speed": 11.3, "reload": 1.9, "damage": 310, "role": "TANK DESTROYER  •  HIGH ALPHA"}
+			stats = {"name": "КВ-2", "hp": 1120, "speed": 7.8, "reload": 2.2, "damage": 310, "role": "ТЯЖЁЛЫЙ ШТУРМОВОЙ  •  МОЩНОЕ ОРУДИЕ"}
 	stats["hp"] = int(stats["hp"]) + armor_level * 110
 	stats["speed"] = float(stats["speed"]) + engine_level * 0.45
 	stats["damage"] = int(stats["damage"]) + gun_level * 18
-	stats["armor"] = [0.95, 1.38, 0.88][selected_tank] * (1.0 + armor_level * 0.1)
+	stats["armor"] = [0.95, 1.38, 1.24][selected_tank] * (1.0 + armor_level * 0.1)
 	stats["reload"] = maxf(0.55, float(stats["reload"]) - gun_level * 0.055)
 	return stats
+
+func _make_garage_environment() -> void:
+	garage_root = Node3D.new()
+	garage_root.name = "CommandGarage"
+	add_child(garage_root)
+	var floor := MeshInstance3D.new()
+	var floor_mesh := PlaneMesh.new()
+	floor_mesh.size = Vector2(82, 82)
+	floor.mesh = floor_mesh
+	floor.position.y = -0.24
+	floor.material_override = _mat("#353c3b", 0.92)
+	garage_root.add_child(floor)
+	var platform := MeshInstance3D.new()
+	var platform_mesh := CylinderMesh.new()
+	platform_mesh.top_radius = 10.4
+	platform_mesh.bottom_radius = 10.4
+	platform_mesh.height = 0.34
+	platform_mesh.radial_segments = 96
+	platform.mesh = platform_mesh
+	platform.position.y = -0.17
+	platform.material_override = _mat("#515956", 0.7)
+	garage_root.add_child(platform)
+	var platform_trim := MeshInstance3D.new()
+	var trim_mesh := CylinderMesh.new()
+	trim_mesh.top_radius = 10.65
+	trim_mesh.bottom_radius = 10.65
+	trim_mesh.height = 0.08
+	trim_mesh.radial_segments = 96
+	platform_trim.mesh = trim_mesh
+	platform_trim.position.y = 0.02
+	platform_trim.material_override = _mat("#bd9150", 0.48)
+	garage_root.add_child(platform_trim)
+	# A large hangar gives the garage a distinct 3D space instead of the combat map.
+	_garage_box(Vector3(0, 7.5, 23), Vector3(58, 15, 1.4), "#202a2d")
+	_garage_box(Vector3(-28, 7.5, 0), Vector3(1.4, 15, 48), "#293438")
+	_garage_box(Vector3(28, 7.5, 0), Vector3(1.4, 15, 48), "#293438")
+	_garage_box(Vector3(0, 14.8, 0), Vector3(58, 0.8, 48), "#1c2629")
+	for x in [-22.0, -11.0, 11.0, 22.0]:
+		_garage_box(Vector3(x, 7.0, -18.0), Vector3(0.72, 14, 0.9), "#59615d")
+		_garage_box(Vector3(x, 13.4, -17.5), Vector3(3.2, 0.24, 0.3), "#bd8e48")
+	for x in [-16.0, 0.0, 16.0]:
+		var window := MeshInstance3D.new()
+		var pane := BoxMesh.new()
+		pane.size = Vector3(7.5, 5.0, 0.16)
+		window.mesh = pane
+		window.position = Vector3(x, 8.4, 22.15)
+		window.material_override = _mat("#405b62", 0.24)
+		garage_root.add_child(window)
+	var key_light := OmniLight3D.new()
+	key_light.position = Vector3(0, 11, 1)
+	key_light.light_color = Color("#f6dfb2")
+	key_light.light_energy = 4.2
+	key_light.omni_range = 38.0
+	garage_root.add_child(key_light)
+	for x in [-18.0, 18.0]:
+		var side_light := OmniLight3D.new()
+		side_light.position = Vector3(x, 9.0, -5.0)
+		side_light.light_color = Color("#d9e7ed")
+		side_light.light_energy = 2.1
+		side_light.omni_range = 24.0
+		garage_root.add_child(side_light)
+
+func _garage_box(pos: Vector3, size: Vector3, color: String) -> void:
+	var instance := MeshInstance3D.new()
+	var mesh := BoxMesh.new()
+	mesh.size = size
+	instance.mesh = mesh
+	instance.position = pos
+	instance.material_override = _mat(color, 0.86)
+	garage_root.add_child(instance)
 
 func _make_garage() -> void:
 	garage_screen = ColorRect.new()
 	garage_screen.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	garage_screen.color = Color(0.025, 0.045, 0.045, 0.74)
+	garage_screen.color = Color(0.018, 0.03, 0.032, 0.34)
 	garage_screen.mouse_filter = Control.MOUSE_FILTER_STOP
 	ui_root.add_child(garage_screen)
-	var left_title := _label("FIELD GARAGE", 16, "#e7d6ad")
-	left_title.position = Vector2(62, 92)
-	left_title.size = Vector2(420, 36)
-	garage_screen.add_child(left_title)
-	var left_sub := _label("VEHICLE PREVIEW  /  TRAINING GROUNDS", 12, "#d0d5c7")
-	left_sub.position = Vector2(62, 128)
-	left_sub.size = Vector2(440, 26)
-	garage_screen.add_child(left_sub)
 
-	var panel := _panel(garage_screen, Vector2(625, 78), Vector2(620, 560), "#151f20", "#8e9a80")
-	var title := _label("COMMANDER'S GARAGE", 25, "#f1ead8")
-	title.position = Vector2(26, 18)
-	title.size = Vector2(560, 42)
-	panel.add_child(title)
-	garage_wallet = _label("", 15, "#e5c27e")
-	garage_wallet.position = Vector2(28, 62)
-	garage_wallet.size = Vector2(550, 28)
-	panel.add_child(garage_wallet)
-	var choose_title := _label("SELECT YOUR VEHICLE", 13, "#aeb9aa")
-	choose_title.position = Vector2(28, 104)
-	choose_title.size = Vector2(540, 25)
-	panel.add_child(choose_title)
+	var top := _panel(garage_screen, Vector2(18, 14), Vector2(1244, 64), "#182326", "#76847a")
+	var brand := _label("TANK FRONTIER", 23, "#f2ead8")
+	brand.position = Vector2(20, 6)
+	brand.size = Vector2(250, 28)
+	top.add_child(brand)
+	var edition := _label("ARMORED VEHICLE COMMAND  /  GARAGE", 10, "#aebbb0")
+	edition.position = Vector2(22, 36)
+	edition.size = Vector2(320, 18)
+	top.add_child(edition)
+	garage_wallet = _label("", 15, "#e7c77f")
+	garage_wallet.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+	garage_wallet.position = Vector2(670, 13)
+	garage_wallet.size = Vector2(540, 36)
+	top.add_child(garage_wallet)
 
-	var light_button := _button(panel, "VANGUARD", Vector2(24, 136), Vector2(178, 52), "#455e47")
-	light_button.add_theme_font_size_override("font_size", 15)
-	light_button.pressed.connect(func(): _select_tank(0))
-	var heavy_button := _button(panel, "IRONCLAD", Vector2(220, 136), Vector2(178, 52), "#725b3f")
-	heavy_button.add_theme_font_size_override("font_size", 15)
-	heavy_button.pressed.connect(func(): _select_tank(1))
-	var destroyer_button := _button(panel, "SHARPSHOT", Vector2(416, 136), Vector2(178, 52), "#4b5c62")
-	destroyer_button.add_theme_font_size_override("font_size", 15)
-	destroyer_button.pressed.connect(func(): _select_tank(2))
+	var nav := _panel(garage_screen, Vector2(18, 94), Vector2(168, 540), "#172225", "#64736a")
+	var nav_title := _label("COMMAND", 12, "#cbb587")
+	nav_title.position = Vector2(18, 14)
+	nav_title.size = Vector2(130, 28)
+	nav.add_child(nav_title)
+	var nav_items := ["ГАРАЖ", "ЗАДАЧИ", "ТЕХНИКА", "ДЕРЕВО", "АРСЕНАЛ"]
+	for i in range(nav_items.size()):
+		var nav_button := _button(nav, nav_items[i], Vector2(12, 54 + i * 68), Vector2(144, 52), "#34423e" if i == 0 else "#263336")
+		nav_button.add_theme_font_size_override("font_size", 13)
+		nav_button.disabled = i != 0
 
-	garage_info = _label("", 14, "#e1e5d8")
-	garage_info.position = Vector2(28, 205)
-	garage_info.size = Vector2(560, 80)
-	panel.add_child(garage_info)
-	var upgrade_title := _label("FIELD UPGRADES  •  MAX LEVEL 5", 13, "#aeb9aa")
-	upgrade_title.position = Vector2(28, 297)
-	upgrade_title.size = Vector2(540, 24)
-	panel.add_child(upgrade_title)
-	engine_upgrade_button = _button(panel, "", Vector2(24, 326), Vector2(178, 72), "#384d40")
-	engine_upgrade_button.add_theme_font_size_override("font_size", 14)
+	var info_panel := _panel(garage_screen, Vector2(920, 94), Vector2(342, 540), "#172225", "#89917d")
+	var heading := _label("SELECTED VEHICLE", 12, "#c7b184")
+	heading.position = Vector2(20, 12)
+	heading.size = Vector2(300, 24)
+	info_panel.add_child(heading)
+	garage_info = _label("", 14, "#e9eadf")
+	garage_info.position = Vector2(20, 44)
+	garage_info.size = Vector2(300, 112)
+	garage_info.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	info_panel.add_child(garage_info)
+	var upgrade_title := _label("FIELD UPGRADES  •  LEVEL 5 MAX", 11, "#b8c2b5")
+	upgrade_title.position = Vector2(20, 164)
+	upgrade_title.size = Vector2(300, 26)
+	info_panel.add_child(upgrade_title)
+	engine_upgrade_button = _button(info_panel, "", Vector2(18, 197), Vector2(306, 54), "#34483d")
+	engine_upgrade_button.add_theme_font_size_override("font_size", 12)
 	engine_upgrade_button.pressed.connect(func(): _buy_upgrade("engine"))
-	armor_upgrade_button = _button(panel, "", Vector2(220, 326), Vector2(178, 72), "#514d3a")
-	armor_upgrade_button.add_theme_font_size_override("font_size", 14)
+	armor_upgrade_button = _button(info_panel, "", Vector2(18, 258), Vector2(306, 54), "#4a4435")
+	armor_upgrade_button.add_theme_font_size_override("font_size", 12)
 	armor_upgrade_button.pressed.connect(func(): _buy_upgrade("armor"))
-	gun_upgrade_button = _button(panel, "", Vector2(416, 326), Vector2(178, 72), "#4c4940")
-	gun_upgrade_button.add_theme_font_size_override("font_size", 14)
+	gun_upgrade_button = _button(info_panel, "", Vector2(18, 319), Vector2(306, 54), "#414849")
+	gun_upgrade_button.add_theme_font_size_override("font_size", 12)
 	gun_upgrade_button.pressed.connect(func(): _buy_upgrade("gun"))
-	var battle := _button(panel, "ENTER BATTLE", Vector2(24, 427), Vector2(570, 68), "#c29858")
-	battle.add_theme_font_size_override("font_size", 22)
-	battle.add_theme_color_override("font_color", Color("#1d1b14"))
+	var battle := _button(info_panel, "В БОЙ!", Vector2(18, 397), Vector2(306, 76), "#b9df59")
+	battle.add_theme_font_size_override("font_size", 26)
+	battle.add_theme_color_override("font_color", Color("#20291c"))
 	battle.pressed.connect(_start_battle)
-	var note := _label("Destroy enemy tanks to earn credits and experience. Upgrades are saved on this device.", 11, "#aeb9aa")
-	note.position = Vector2(28, 505)
-	note.size = Vector2(560, 34)
+	var note := _label("Одиночный бой против ИИ. Зарабатывай кредиты и опыт за уничтожение техники.", 10, "#aab5aa")
+	note.position = Vector2(20, 485)
+	note.size = Vector2(300, 42)
 	note.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	panel.add_child(note)
+	info_panel.add_child(note)
+
+	var selection := _panel(garage_screen, Vector2(208, 570), Vector2(690, 64), "#172225", "#748176")
+	var choose_title := _label("КОЛЛЕКЦИЯ ТЕХНИКИ", 11, "#c7b184")
+	choose_title.position = Vector2(12, 2)
+	choose_title.size = Vector2(230, 18)
+	selection.add_child(choose_title)
+	var light_button := _button(selection, "T-34-85  •  VI", Vector2(12, 24), Vector2(205, 34), "#455b47")
+	light_button.add_theme_font_size_override("font_size", 12)
+	light_button.pressed.connect(func(): _select_tank(0))
+	var heavy_button := _button(selection, "ИС-2  •  VII", Vector2(235, 24), Vector2(205, 34), "#6e5940")
+	heavy_button.add_theme_font_size_override("font_size", 12)
+	heavy_button.pressed.connect(func(): _select_tank(1))
+	var destroyer_button := _button(selection, "КВ-2  •  VI", Vector2(458, 24), Vector2(220, 34), "#4b5c62")
+	destroyer_button.add_theme_font_size_override("font_size", 12)
+	destroyer_button.pressed.connect(func(): _select_tank(2))
 	_refresh_garage()
 
 func _refresh_garage() -> void:
@@ -552,9 +614,9 @@ func _refresh_garage() -> void:
 	garage_info.text = "%s\n%s\nHULL %d     SPEED %.1f     DAMAGE %d     RELOAD %.2fs" % [
 		stats["name"], stats["role"], stats["hp"], stats["speed"], stats["damage"], stats["reload"]
 	]
-	engine_upgrade_button.text = "ENGINE  Lv.%d\n+0.45 SPEED\nCOST %d" % [engine_level, 500 + engine_level * 350]
-	armor_upgrade_button.text = "ARMOR  Lv.%d\n+110 HULL\nCOST %d" % [armor_level, 500 + armor_level * 350]
-	gun_upgrade_button.text = "GUN  Lv.%d\n+18 DAMAGE\nCOST %d" % [gun_level, 500 + gun_level * 350]
+	engine_upgrade_button.text = "ДВИГАТЕЛЬ  Lv.%d  •  +0.45  •  %d CR" % [engine_level, 500 + engine_level * 350]
+	armor_upgrade_button.text = "БРОНЯ  Lv.%d  •  +110 HP  •  %d CR" % [armor_level, 500 + armor_level * 350]
+	gun_upgrade_button.text = "ОРУДИЕ  Lv.%d  •  +18 DMG  •  %d CR" % [gun_level, 500 + gun_level * 350]
 	engine_upgrade_button.disabled = engine_level >= 5
 	armor_upgrade_button.disabled = armor_level >= 5
 	gun_upgrade_button.disabled = gun_level >= 5
@@ -591,6 +653,13 @@ func _start_battle() -> void:
 	if is_instance_valid(player):
 		player.hp = player.max_hp
 	in_garage = false
+	garage_root.visible = false
+	arena_root.visible = true
+	if is_instance_valid(player):
+		player.global_position = Vector3(0, 0, 45)
+		player.rotation = Vector3.ZERO
+	aim_yaw_offset = 0.0
+	aim_pitch_offset = 0.0
 	paused = false
 	game_over = false
 	kills = 0
@@ -611,6 +680,12 @@ func _make_camera() -> void:
 
 func _update_camera(delta: float) -> void:
 	if not is_instance_valid(camera):
+		return
+	if in_garage and is_instance_valid(player):
+		var garage_focus := player.global_position + Vector3(0, 1.45, 0)
+		var garage_view := player.global_position + Vector3(10.5, 5.4, -8.5)
+		camera.global_position = camera.global_position.lerp(garage_view, clampf(delta * 2.2, 0.0, 1.0))
+		camera.look_at(garage_focus, Vector3.UP)
 		return
 	var followed: Tank
 	if is_instance_valid(player):
@@ -674,11 +749,11 @@ func _make_hud() -> void:
 	pause_button.add_theme_font_size_override("font_size", 25)
 	pause_button.pressed.connect(_toggle_pause)
 
-	var pad := _panel(battle_ui, Vector2(25, 505), Vector2(240, 190), "#101719", "#718078")
-	_add_direction(pad, "▲", Vector2(84, 8), Vector2(70, 52), Vector2(0, -1))
-	_add_direction(pad, "◀", Vector2(10, 68), Vector2(70, 52), Vector2(-1, 0))
-	_add_direction(pad, "▼", Vector2(84, 128), Vector2(70, 52), Vector2(0, 1))
-	_add_direction(pad, "▶", Vector2(158, 68), Vector2(70, 52), Vector2(1, 0))
+	joystick_control = JoystickScript.new()
+	joystick_control.position = Vector2(34, 500)
+	joystick_control.size = Vector2(184, 184)
+	battle_ui.add_child(joystick_control)
+	joystick_control.connect("movement_changed", func(value: Vector2): move_vector = value)
 	var ammo_panel := _panel(battle_ui, Vector2(908, 497), Vector2(340, 48), "#121a1d", "#728078")
 	var ap_button := _button(ammo_panel, "AP", Vector2(5, 4), Vector2(100, 40), "#455e47")
 	ap_button.add_theme_font_size_override("font_size", 14)
@@ -708,7 +783,7 @@ func _make_hud() -> void:
 	radar_control.position = Vector2(940, 92)
 	radar_control.size = Vector2(190, 145)
 	battle_ui.add_child(radar_control)
-	var hint := _label("DRAG RIGHT SIDE TO AIM", 11, "#d4d0bd")
+	var hint := _label("LEFT STICK  •  DRIVE       RIGHT SIDE  •  AIM / ELEVATION", 11, "#d4d0bd")
 	hint.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
 	hint.position = Vector2(780, 674)
 	hint.size = Vector2(280, 22)
