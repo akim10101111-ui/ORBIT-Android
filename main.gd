@@ -50,6 +50,7 @@ var engine_level := 0
 var armor_level := 0
 var gun_level := 0
 var mission_claimed := false
+var unlocked_tanks: Array[bool] = [true, false, false]
 var ui_root: Control
 var battle_ui: Control
 var garage_screen: ColorRect
@@ -830,6 +831,9 @@ func _load_profile() -> void:
 	armor_level = clampi(int(config.get_value("upgrades", "armor", 0)), 0, 5)
 	gun_level = clampi(int(config.get_value("upgrades", "gun", 0)), 0, 5)
 	mission_claimed = bool(config.get_value("profile", "mission_claimed", false))
+	var saved_unlocks: Array = config.get_value("profile", "unlocked_tanks", [true, false, false])
+	for index in range(3):
+		unlocked_tanks[index] = bool(saved_unlocks[index]) if index < saved_unlocks.size() else index == 0
 
 func _save_profile() -> void:
 	var config := ConfigFile.new()
@@ -838,6 +842,7 @@ func _save_profile() -> void:
 	config.set_value("profile", "selected_tank", selected_tank)
 	config.set_value("profile", "selected_map", selected_map)
 	config.set_value("profile", "mission_claimed", mission_claimed)
+	config.set_value("profile", "unlocked_tanks", unlocked_tanks)
 	config.set_value("upgrades", "engine", engine_level)
 	config.set_value("upgrades", "armor", armor_level)
 	config.set_value("upgrades", "gun", gun_level)
@@ -1086,16 +1091,24 @@ func _show_garage_section(section: int) -> void:
 				pick.add_theme_font_size_override("font_size", 12)
 				pick.pressed.connect(_select_tank_from_overlay.bind(i))
 		3:
-			var tree := _label("ЛИНИЯ СОВЕТСКОЙ ТЕХНИКИ\n\nT-34-85  ──▶  ИС-2  ──▶  КВ-2\n\nИсследование открывает новые машины и роли в бою. Сейчас доступны три базовые машины; развитие характеристик выполняется через улучшения в гараже.\n\nОПЫТ: %d XP" % experience, 17, "#d5dfd1")
-			tree.position = Vector2(38, 112)
-			tree.size = Vector2(670, 250)
-			tree.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+			var tree := _label("ИССЛЕДОВАНИЕ СОВЕТСКОЙ ВЕТКИ\n\nТекущий запас: %d XP\n\nОткрывайте машины за боевой опыт. Каждая следующая машина даёт новую роль, броню и баллистику." % experience, 16, "#d5dfd1")
+			tree.position = Vector2(38, 88)
+			tree.size = Vector2(670, 105)
 			panel.add_child(tree)
-			var upgrade := _button(panel, "ПЕРЕЙТИ К УЛУЧШЕНИЯМ", Vector2(38, 370), Vector2(330, 62), "#455b47")
-			upgrade.pressed.connect(func():
-				garage_section_overlay.queue_free()
-				garage_section_overlay = null
-			)
+			var t34 := _button(panel, "T-34-85  •  ОТКРЫТ", Vector2(38, 220), Vector2(205, 72), "#455b47")
+			t34.disabled = true
+			var is2_text := "ИС-2  •  ОТКРЫТ" if unlocked_tanks[1] else "ИС-2  •  1 200 XP"
+			var is2 := _button(panel, is2_text, Vector2(267, 220), Vector2(205, 72), "#6e5940")
+			is2.disabled = unlocked_tanks[1]
+			is2.pressed.connect(_unlock_tank.bind(1))
+			var kv2_text := "КВ-2  •  ОТКРЫТ" if unlocked_tanks[2] else "КВ-2  •  2 800 XP"
+			var kv2 := _button(panel, kv2_text, Vector2(496, 220), Vector2(205, 72), "#4b5c62")
+			kv2.disabled = unlocked_tanks[2]
+			kv2.pressed.connect(_unlock_tank.bind(2))
+			var progress := _label("T-34-85  ─────────▶  ИС-2  ─────────▶  КВ-2\n\nОткрытие техники постоянно сохраняется в профиле.", 13, "#aab9ae")
+			progress.position = Vector2(38, 324)
+			progress.size = Vector2(660, 70)
+			panel.add_child(progress)
 		4:
 			var ammo := _label("БРОНЕБОЙНЫЙ (AP)\nСтандартный снаряд: сбалансированное пробитие и урон.\n\nПОДКАЛИБЕРНЫЙ (APCR)\nПовышенное пробитие и скорость, немного меньше урон.\n\nФУГАСНЫЙ (HE)\nВысокий потенциальный урон, эффективен против слабой брони.", 16, "#d5dfd1")
 			ammo.position = Vector2(38, 112)
@@ -1128,6 +1141,18 @@ func _refresh_map_buttons() -> void:
 			style.set_corner_radius_all(10)
 			map_choice_buttons[i].add_theme_stylebox_override("normal", style)
 
+func _unlock_tank(kind: int) -> void:
+	if kind < 1 or kind > 2 or unlocked_tanks[kind]:
+		return
+	var required_xp := [0, 1200, 2800][kind]
+	if experience < required_xp:
+		garage_info.text = "НЕДОСТАТОЧНО ОПЫТА  •  НУЖНО %d XP" % required_xp
+		return
+	unlocked_tanks[kind] = true
+	_save_profile()
+	_refresh_garage()
+	_show_garage_section(3)
+
 func _select_tank_from_overlay(kind: int) -> void:
 	_select_tank(kind)
 	if is_instance_valid(garage_section_overlay):
@@ -1149,10 +1174,14 @@ func _refresh_garage() -> void:
 	armor_upgrade_button.disabled = armor_level >= 5
 	gun_upgrade_button.disabled = gun_level >= 5
 	for i in range(tank_choice_buttons.size()):
-		tank_choice_buttons[i].text = ["T-34-85  /  VI", "ИС-2  /  VII", "КВ-2  /  VI"][i] + ("   ✓" if i == selected_tank else "")
+		var state := "   ✓" if i == selected_tank else ("   ОТКРЫТЬ • %d XP" % [0, 1200, 2800][i] if not unlocked_tanks[i] else "")
+		tank_choice_buttons[i].text = ["T-34-85  /  VI", "ИС-2  /  VII", "КВ-2  /  VI"][i] + state
+		tank_choice_buttons[i].disabled = not unlocked_tanks[i]
 
 func _select_tank(kind: int) -> void:
 	selected_tank = clampi(kind, 0, 2)
+	if not unlocked_tanks[selected_tank]:
+		return
 	if is_instance_valid(player):
 		player.queue_free()
 		_spawn_player()
