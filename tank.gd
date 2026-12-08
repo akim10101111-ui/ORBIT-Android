@@ -64,70 +64,81 @@ func _physics_process(delta: float) -> void:
 	hit_flash = maxf(0.0, hit_flash - delta)
 	track_damage_timer = maxf(0.0, track_damage_timer - delta)
 	gun_damage_timer = maxf(0.0, gun_damage_timer - delta)
-	var desired := Vector3.ZERO
-	var mobility_factor := 0.58 if track_damage_timer > 0.0 else 1.0
+
+	var desired_direction := Vector3.ZERO
+	var desired_speed := 0.0
+	var input_value := Vector2.ZERO
 	if player_controlled:
-		# Blitz-style tracked steering: left stick controls throttle and hull rotation,
-		# rather than allowing the tank to slide sideways like a character.
 		var keyboard := Input.get_vector("ui_left", "ui_right", "ui_up", "ui_down")
-		var input_value := move_input if move_input.length() > 0.05 else keyboard
+		input_value = move_input if move_input.length() > 0.05 else keyboard
 		var throttle := -input_value.y
 		var steering := input_value.x
-		# Pivot-turn at low speed; moving turns are softer, like tracked vehicles.
-		var steering_factor := 0.30 + absf(throttle) * 0.70
+		# Tracked steering reverses when backing up; neutral steering pivots the hull.
+		var steering_sign := -1.0 if throttle < -0.08 else 1.0
+		var turn_rate := 1.35 * (0.28 + absf(throttle) * 0.72)
 		if absf(steering) > 0.025:
-			rotation.y += steering * delta * 1.55 * steering_factor
-		var forward := -global_transform.basis.z
-		desired = forward * throttle * move_speed * mobility_factor
-		# Counter-steer braking makes the tank settle instead of sliding on release.
-		if absf(throttle) < 0.04:
-			desired = Vector3.ZERO
-	elif is_instance_valid(target):
-		var offset := target.global_position - global_position
-		offset.y = 0.0
-		var distance := offset.length()
-		var toward := offset.normalized()
-		aim_direction = toward
-		if has_capture_goal:
-			var objective_offset := capture_goal - global_position
-			objective_offset.y = 0.0
-			if objective_offset.length() > 9.0:
-				desired = objective_offset.normalized() * move_speed * mobility_factor
-			else:
-				desired = Vector3.ZERO
-		elif distance > 29.0:
-			desired = toward * move_speed * mobility_factor
-		elif distance < 15.0:
-			desired = -toward * move_speed * 0.42 * mobility_factor
-		else:
-			desired = toward.rotated(Vector3.UP, 0.72) * move_speed * 0.52 * mobility_factor
-		if distance < 88.0 and reload <= 0.0:
-			_fire()
+			rotation.y += steering * steering_sign * turn_rate * delta
+		desired_direction = -global_transform.basis.z
+		desired_speed = throttle * move_speed * (0.58 if track_damage_timer > 0.0 else 1.0)
 	else:
-		# Tanks keep advancing toward capture zones even when no enemy is spotted.
+		var destination := Vector3.ZERO
+		var has_destination := false
 		if has_capture_goal:
 			var objective_offset := capture_goal - global_position
 			objective_offset.y = 0.0
-			if objective_offset.length() > 9.0:
-				desired = objective_offset.normalized() * move_speed * mobility_factor
-	var acceleration := move_speed * (4.4 if player_controlled else 3.7)
-	velocity.x = move_toward(velocity.x, desired.x, acceleration * delta)
-	velocity.z = move_toward(velocity.z, desired.z, acceleration * delta)
+			if objective_offset.length() > 8.5:
+				destination = objective_offset
+				has_destination = true
+		if is_instance_valid(target) and not target.dead:
+			var target_offset := target.global_position - global_position
+			target_offset.y = 0.0
+			var target_distance := target_offset.length()
+			aim_direction = target_offset.normalized()
+			if not has_destination:
+				if target_distance > 30.0:
+					destination = target_offset
+					has_destination = true
+				elif target_distance < 14.0:
+					destination = -target_offset
+					has_destination = true
+				else:
+					destination = target_offset.rotated(Vector3.UP, 0.65)
+					has_destination = true
+			if target_distance < 82.0 and reload <= 0.0:
+				_fire()
+		if has_destination:
+			var desired_heading := atan2(destination.x, -destination.z)
+			rotation.y = rotate_toward(rotation.y, desired_heading, delta * (1.45 if track_damage_timer <= 0.0 else 0.8))
+			desired_direction = -global_transform.basis.z
+			desired_speed = move_speed * (0.58 if track_damage_timer > 0.0 else 1.0)
+		else:
+			desired_direction = -global_transform.basis.z
+			desired_speed = 0.0
+
+	# Resolve velocity in the tank's local track axes. Strong lateral grip prevents
+	# character-like sideways sliding while retaining a little momentum on turns.
+	var forward := -global_transform.basis.z
+	var right := global_transform.basis.x
+	var longitudinal_speed := velocity.dot(forward)
+	var lateral_speed := velocity.dot(right)
+	var acceleration := move_speed * (3.2 if player_controlled else 2.6)
+	var target_longitudinal := desired_speed
+	if not player_controlled and desired_direction.length() > 0.1:
+		target_longitudinal = desired_speed
+	longitudinal_speed = move_toward(longitudinal_speed, target_longitudinal, acceleration * delta)
+	var lateral_grip := 1.0 - exp(-delta * (7.5 if is_on_floor() else 2.0))
+	lateral_speed = lerpf(lateral_speed, 0.0, lateral_grip)
+	velocity.x = forward.x * longitudinal_speed + right.x * lateral_speed
+	velocity.z = forward.z * longitudinal_speed + right.z * lateral_speed
 	velocity.y -= 24.0 * delta
 	move_and_slide()
-	# Player hull heading is controlled by track steering above. Do not overwrite
-	# the steering input with velocity-facing rotation (that caused sideways drift).
-	# AI vehicles turn toward their actual travel vector independently.
-	var horizontal := Vector3(velocity.x, 0.0, velocity.z)
-	if horizontal.length() > 0.08:
-		var forward_speed := velocity.dot(-global_transform.basis.z)
-		var wheel_rotation := forward_speed * delta / 0.34
+
+	var horizontal_speed := Vector2(velocity.x, velocity.z).length()
+	if horizontal_speed > 0.08:
+		var wheel_speed := velocity.dot(-global_transform.basis.z) * delta / 0.34
 		for wheel in running_wheels:
 			if is_instance_valid(wheel):
-				wheel.rotation.x += wheel_rotation
-	if not player_controlled and horizontal.length() > 0.6:
-		var travel_heading := atan2(horizontal.x, -horizontal.z)
-		rotation.y = lerp_angle(rotation.y, travel_heading, minf(1.0, delta * 2.8))
+				wheel.rotation.x += wheel_speed
 	if is_instance_valid(turret_pivot):
 		var aim_horizontal := Vector3(aim_direction.x, 0.0, aim_direction.z)
 		if aim_horizontal.length() > 0.05:
@@ -135,7 +146,7 @@ func _physics_process(delta: float) -> void:
 			turret_pivot.rotation.y = turret_rest_rotation.y + wrapf(yaw - rotation.y - PI, -PI, PI)
 		if is_instance_valid(gun_pivot):
 			var elevation := atan2(aim_direction.y, maxf(aim_horizontal.length(), 0.05))
-			gun_pivot.rotation.x = gun_rest_rotation.x + clampf(elevation, deg_to_rad(-12.0), deg_to_rad(20.0))
+			gun_pivot.rotation.x = gun_rest_rotation.x + clampf(elevation, deg_to_rad(-10.0), deg_to_rad(18.0))
 
 func _fire() -> void:
 	if reload > 0.0 or dead:
@@ -202,7 +213,8 @@ func take_hit(amount: int, penetration: int, shell_direction: Vector3, incoming_
 		return false
 	var source_direction := -shell_direction.normalized()
 	var local_source := global_transform.basis.inverse() * source_direction
-	var armor_value := 0.0
+	# Impact zone changes armor: frontal glacis, side plates and weaker rear armor.
+	var armor_value := 130.0
 	var facing_component := 0.0
 	if absf(local_source.z) >= absf(local_source.x):
 		if local_source.z < 0.0:
