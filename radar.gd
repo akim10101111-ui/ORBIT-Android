@@ -23,8 +23,8 @@ func _draw() -> void:
 	draw_rect(panel, Color("#7d8979"), false, 1.5)
 	var map_rect := Rect2(Vector2(9, 25), size - Vector2(18, 34))
 	for fraction in [0.25, 0.5, 0.75]:
-		var x := map_rect.position.x + map_rect.size.x * fraction
-		var y := map_rect.position.y + map_rect.size.y * fraction
+		var x: float = map_rect.position.x + map_rect.size.x * float(fraction)
+		var y: float = map_rect.position.y + map_rect.size.y * float(fraction)
 		draw_line(Vector2(x, map_rect.position.y), Vector2(x, map_rect.end.y), Color(0.68, 0.72, 0.61, 0.18), 1.0)
 		draw_line(Vector2(map_rect.position.x, y), Vector2(map_rect.end.x, y), Color(0.68, 0.72, 0.61, 0.18), 1.0)
 	draw_rect(map_rect, Color(0.72, 0.7, 0.57, 0.12), false, 1.0)
