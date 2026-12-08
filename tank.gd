@@ -150,9 +150,29 @@ func _fire() -> void:
 	flash.omni_range = 4.5
 	get_tree().current_scene.add_child(flash)
 	flash.global_position = shell.global_position
+	var muzzle := MeshInstance3D.new()
+	var muzzle_mesh := SphereMesh.new()
+	muzzle_mesh.radius = 0.28
+	muzzle_mesh.height = 0.56
+	muzzle.mesh = muzzle_mesh
+	var muzzle_material := StandardMaterial3D.new()
+	muzzle_material.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	muzzle_material.albedo_color = Color(1.0, 0.72, 0.34, 0.82)
+	muzzle_material.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	muzzle_material.emission_enabled = true
+	muzzle_material.emission = shell.projectile_color
+	muzzle_material.emission_energy_multiplier = 3.0
+	muzzle.material_override = muzzle_material
+	get_tree().current_scene.add_child(muzzle)
+	muzzle.global_position = shell.global_position
+	muzzle.look_at(muzzle.global_position + aim_direction.normalized(), Vector3.UP)
 	var tween := create_tween()
+	tween.set_parallel(true)
 	tween.tween_property(flash, "light_energy", 0.0, 0.12)
-	tween.tween_callback(flash.queue_free)
+	tween.tween_property(muzzle, "scale", Vector3(1.8, 1.8, 1.8), 0.12)
+	tween.tween_property(muzzle_material, "albedo_color:a", 0.0, 0.12)
+	tween.chain().tween_callback(flash.queue_free)
+	tween.tween_callback(muzzle.queue_free)
 
 func take_hit(amount: int, penetration: int, shell_direction: Vector3, incoming_ammo: int = 0) -> bool:
 	if dead:
