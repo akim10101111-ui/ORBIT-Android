@@ -746,7 +746,7 @@ func _load_terrain_texture(surface_id: String, map_name: String) -> Texture2D:
 	if terrain_texture_cache.has(cache_key):
 		return terrain_texture_cache[cache_key] as Texture2D
 	const ARCHIVE_PATH := "res://assets/terrain_pbr_library.zip"
-	if not ResourceLoader.exists(ARCHIVE_PATH):
+	if not FileAccess.file_exists(ARCHIVE_PATH):
 		return null
 	var reader := ZIPReader.new()
 	if reader.open(ARCHIVE_PATH) != OK:
