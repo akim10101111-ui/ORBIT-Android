@@ -83,12 +83,13 @@ func _make_arena():
 		body.add_child(cs)
 		add_child(body)
 		var art = ColorRect.new()
-		art.position = r
+		art.position = r.position
+		art.size = r.size
 		art.color = Color("#59645a")
 		art.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		add_child(art)
 		var edge = ColorRect.new()
-		edge.position = Rect2(r.position.x,r.position.y,r.size.x,4)
+		edge.position = Vector2(r.position.x,r.position.y)
 		edge.size = Vector2(r.size.x,4)
 		edge.color = Color("#89917d")
 		edge.mouse_filter = Control.MOUSE_FILTER_IGNORE
