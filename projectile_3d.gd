@@ -16,42 +16,78 @@ func _ready() -> void:
 	collision_mask = 1
 	var collision := CollisionShape3D.new()
 	var shape := SphereShape3D.new()
-	shape.radius = 0.22
+	shape.radius = 0.12
 	collision.shape = shape
 	add_child(collision)
 
+	# A compact metallic shell with a bright tracer, not a floating glowing ball.
 	var shell := MeshInstance3D.new()
-	var sphere := SphereMesh.new()
-	sphere.radius = 0.19
-	sphere.height = 0.38
-	sphere.radial_segments = 12
-	shell.mesh = sphere
-	var glow := StandardMaterial3D.new()
-	glow.albedo_color = projectile_color
-	glow.emission_enabled = true
-	glow.emission = projectile_color
-	glow.emission_energy_multiplier = 1.6
-	glow.metallic = 0.25
-	shell.material_override = glow
+	var shell_mesh := CylinderMesh.new()
+	shell_mesh.top_radius = 0.075
+	shell_mesh.bottom_radius = 0.105
+	shell_mesh.height = 0.52
+	shell_mesh.radial_segments = 12
+	shell.mesh = shell_mesh
+	shell.rotation.x = PI * 0.5
+	var metal := StandardMaterial3D.new()
+	metal.albedo_color = projectile_color
+	metal.metallic = 0.72
+	metal.roughness = 0.24
+	metal.emission_enabled = true
+	metal.emission = projectile_color
+	metal.emission_energy_multiplier = 0.75
+	shell.material_override = metal
 	add_child(shell)
+	var nose := MeshInstance3D.new()
+	var nose_mesh := SphereMesh.new()
+	nose_mesh.radius = 0.09
+	nose_mesh.height = 0.16
+	nose.mesh = nose_mesh
+	nose.position.z = -0.24
+	nose.material_override = metal
+	add_child(nose)
 	var tracer := MeshInstance3D.new()
 	var tracer_mesh := BoxMesh.new()
-	tracer_mesh.size = Vector3(0.045, 0.045, 1.4)
+	tracer_mesh.size = Vector3(0.035, 0.035, 1.15)
 	tracer.mesh = tracer_mesh
-	tracer.position.z = 0.7
-	tracer.material_override = glow
+	tracer.position.z = 0.82
+	tracer.material_override = metal
 	add_child(tracer)
 	body_entered.connect(_on_body_entered)
+	if direction.length() > 0.05:
+		look_at(global_position + direction.normalized(), Vector3.UP)
 
 func _physics_process(delta: float) -> void:
 	if spent:
 		return
-	global_position += direction.normalized() * speed * delta
+	var from := global_position
+	var to := from + direction.normalized() * speed * delta
+	# Ray step prevents high-speed AP/APCR shells tunnelling through tanks between frames.
+	var excluded: Array[RID] = [get_rid()]
+	for attempt in range(5):
+		var query := PhysicsRayQueryParameters3D.create(from, to, 1)
+		query.exclude = excluded
+		query.collide_with_areas = false
+		var hit := get_world_3d().direct_space_state.intersect_ray(query)
+		if hit.is_empty():
+			global_position = to
+			break
+		var body := hit.get("collider") as Node3D
+		if body is Tank and body.team == team:
+			excluded.append(body.get_rid())
+			continue
+		global_position = hit.position
+		_handle_impact(body)
+		break
 	life -= delta
 	if life <= 0.0:
 		queue_free()
 
 func _on_body_entered(body: Node3D) -> void:
+	if not spent:
+		_handle_impact(body)
+
+func _handle_impact(body: Node3D) -> void:
 	if spent:
 		return
 	if body is Tank:
@@ -61,11 +97,15 @@ func _on_body_entered(body: Node3D) -> void:
 				_apply_explosion_splash(body)
 			elif not penetrated:
 				_spawn_ricochet()
-		_detonate()
+			else:
+				_spawn_impact_effect(global_position, Color("#f3c77a"), false)
 	elif body is StaticBody3D:
 		if ammo_type == 2:
 			_apply_explosion_splash(null)
-		_detonate()
+			_spawn_impact_effect(global_position, Color("#f39a58"), true)
+		else:
+			_spawn_impact_effect(global_position, Color("#c4c9bf"), false)
+	_detonate()
 
 func _apply_explosion_splash(direct_target: Tank) -> void:
 	const BLAST_RADIUS := 7.0
@@ -79,28 +119,40 @@ func _apply_explosion_splash(direct_target: Tank) -> void:
 			candidate.take_hit(splash_damage, int(float(penetration) * 0.4), direction, 2)
 
 func _spawn_ricochet() -> void:
-	var spark := OmniLight3D.new()
-	spark.light_color = Color("#ffd18a")
-	spark.light_energy = 3.2
-	spark.omni_range = 5.5
-	get_tree().current_scene.add_child(spark)
-	spark.global_position = global_position
+	_spawn_impact_effect(global_position, Color("#ffd18a"), false)
+
+func _spawn_impact_effect(at: Vector3, tint: Color, heavy: bool) -> void:
+	var flash := OmniLight3D.new()
+	flash.light_color = tint
+	flash.light_energy = 4.0 if heavy else 2.4
+	flash.omni_range = 7.0 if heavy else 3.8
+	get_tree().current_scene.add_child(flash)
+	flash.global_position = at
+	var burst := MeshInstance3D.new()
+	var sphere := SphereMesh.new()
+	sphere.radius = 0.34 if heavy else 0.19
+	sphere.height = sphere.radius * 2.0
+	burst.mesh = sphere
+	var material := StandardMaterial3D.new()
+	material.albedo_color = Color(tint.r, tint.g, tint.b, 0.72)
+	material.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	material.emission_enabled = true
+	material.emission = tint
+	material.emission_energy_multiplier = 1.8
+	burst.material_override = material
+	get_tree().current_scene.add_child(burst)
+	burst.global_position = at
 	var tween := create_tween()
-	tween.tween_property(spark, "light_energy", 0.0, 0.16)
-	tween.tween_callback(spark.queue_free)
+	tween.set_parallel(true)
+	tween.tween_property(flash, "light_energy", 0.0, 0.24 if heavy else 0.14)
+	tween.tween_property(burst, "scale", Vector3.ONE * (2.8 if heavy else 1.65), 0.24 if heavy else 0.14)
+	tween.tween_property(material, "albedo_color:a", 0.0, 0.24 if heavy else 0.14)
+	tween.chain().tween_callback(flash.queue_free)
+	tween.tween_callback(burst.queue_free)
 
 func _detonate() -> void:
 	spent = true
 	collision_layer = 0
 	collision_mask = 0
 	set_deferred("monitoring", false)
-	var effect := OmniLight3D.new()
-	effect.light_color = projectile_color
-	effect.light_energy = 1.8
-	effect.omni_range = 4.5
-	get_tree().current_scene.add_child(effect)
-	effect.global_position = global_position
-	var tween := create_tween()
-	tween.tween_property(effect, "light_energy", 0.0, 0.22)
-	tween.tween_callback(effect.queue_free)
 	queue_free()
