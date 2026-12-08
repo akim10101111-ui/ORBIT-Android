@@ -7,6 +7,8 @@ var damage := 80
 var penetration := 150
 var ammo_type := 0
 var speed := 54.0
+var gravity := 1.8
+var shell_velocity := Vector3.ZERO
 var life := 3.5
 var projectile_color := Color("#f4cd7b")
 var spent := false
@@ -56,13 +58,16 @@ func _ready() -> void:
 	tracer.material_override = metal
 	add_child(tracer)
 	if direction.length() > 0.05:
+		shell_velocity = direction.normalized() * speed
 		look_at(global_position + direction.normalized(), Vector3.UP)
 
 func _physics_process(delta: float) -> void:
 	if spent:
 		return
 	var from := global_position
-	var to := from + direction.normalized() * speed * delta
+	shell_velocity.y -= gravity * delta
+	direction = shell_velocity.normalized()
+	var to := from + shell_velocity * delta
 	# Ray step prevents high-speed AP/APCR shells tunnelling through tanks between frames.
 	var excluded: Array[RID] = [get_rid()]
 	var resolved_step := false
@@ -85,6 +90,8 @@ func _physics_process(delta: float) -> void:
 		break
 	if not resolved_step:
 		global_position = to
+		if direction.length() > 0.05:
+			look_at(global_position + direction, Vector3.UP)
 	life -= delta
 	if life <= 0.0:
 		queue_free()
@@ -119,10 +126,18 @@ func _apply_explosion_splash(direct_target: Tank) -> void:
 		if not is_instance_valid(candidate) or candidate == direct_target or candidate.team == team or candidate.dead:
 			continue
 		var distance := global_position.distance_to(candidate.global_position)
-		if distance < BLAST_RADIUS:
-			var falloff := 1.0 - distance / BLAST_RADIUS
-			var splash_damage := maxi(1, int(float(damage) * 0.68 * falloff))
-			candidate.take_hit(splash_damage, int(float(penetration) * 0.4), direction, 2)
+		if distance >= BLAST_RADIUS:
+			continue
+		# Buildings and terrain block blast damage instead of allowing HE through walls.
+		var blast_query := PhysicsRayQueryParameters3D.create(global_position, candidate.global_position + Vector3(0, 0.8, 0), 1)
+		blast_query.exclude = [get_rid()]
+		blast_query.collide_with_areas = false
+		var blast_hit := get_world_3d().direct_space_state.intersect_ray(blast_query)
+		if blast_hit.is_empty() or blast_hit.get("collider") != candidate:
+			continue
+		var falloff := 1.0 - distance / BLAST_RADIUS
+		var splash_damage := maxi(1, int(float(damage) * 0.68 * falloff))
+		candidate.take_hit(splash_damage, int(float(penetration) * 0.4), direction, 2)
 
 func _spawn_ricochet() -> void:
 	_spawn_impact_effect(global_position, Color("#ffd18a"), false)
