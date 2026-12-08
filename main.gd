@@ -143,7 +143,7 @@ func _process(delta: float) -> void:
 			var manual_aim := Vector3(sin(aim_yaw) * horizontal_scale, sin(aim_pitch_offset), -cos(aim_yaw) * horizontal_scale)
 			player.set_aim_direction(manual_aim.normalized())
 			if nearest:
-				target_label.text = "TARGET  •  %s  •  %dm" % [nearest.tank_name, int(player.global_position.distance_to(nearest.global_position))]
+				target_label.text = "ЦЕЛЬ  •  %s  •  %d м" % [nearest.tank_name, int(player.global_position.distance_to(nearest.global_position))]
 			else:
 				target_label.text = "НЕТ КОНТАКТА  •  ПОЗИЦИЯ НЕ ОБНАРУЖЕНА"
 			if fire_held:
@@ -157,7 +157,7 @@ func _process(delta: float) -> void:
 				health_fill.size.x = 276.0 * float(player.hp) / float(player.max_hp)
 				health_fill.color = Color("#8dbe83") if player.hp > player.max_hp * 0.5 else (Color("#d6aa59") if player.hp > player.max_hp * 0.25 else Color("#d36e5c"))
 		else:
-			hp_label.text = "HULL DESTROYED  •  SPECTATING"
+			hp_label.text = "МАШИНА УНИЧТОЖЕНА  •  НАБЛЮДЕНИЕ"
 			health_fill.size.x = 0.0
 
 		for ally in allies:
@@ -174,26 +174,45 @@ func _process(delta: float) -> void:
 			var total_seconds := int(battle_time)
 			battle_timer_label.text = "%02d:%02d" % [int(total_seconds / 60), total_seconds % 60]
 		if radar_control and radar_control.has_method("set_units"):
-			radar_control.set_units(player if is_instance_valid(player) else null, allies, enemies)
+			var visible_contacts: Array[Tank] = []
+			if is_instance_valid(player) and not player.dead:
+				for hostile in enemies:
+					if is_instance_valid(hostile) and not hostile.dead:
+						var range_limit := 64.0 if hostile.velocity.length() < 1.0 else 82.0
+					if player.global_position.distance_to(hostile.global_position) <= range_limit and _has_line_of_sight(player, hostile):
+						visible_contacts.append(hostile)
+			radar_control.set_units(player if is_instance_valid(player) else null, allies, visible_contacts)
 		_update_capture_points(delta)
 		if living_team.is_empty():
 			_finish_battle(false)
 	_update_camera(delta)
 
+func _has_line_of_sight(source: Tank, candidate: Tank) -> bool:
+	if not is_instance_valid(source) or not is_instance_valid(candidate):
+		return false
+	var origin := source.global_position + Vector3(0, 1.25, 0)
+	var destination := candidate.global_position + Vector3(0, 1.15, 0)
+	var query := PhysicsRayQueryParameters3D.create(origin, destination, 1)
+	query.exclude = [source.get_rid()]
+	query.collide_with_areas = false
+	var hit := get_world_3d().direct_space_state.intersect_ray(query)
+	return not hit.is_empty() and hit.get("collider") == candidate
+
 func _nearest_tank(source: Tank, candidates: Array[Tank]) -> Tank:
 	var nearest: Tank
 	var best_distance := INF
 	for candidate in candidates:
-		if is_instance_valid(candidate) and not candidate.dead and not candidate.is_queued_for_deletion() and candidate != source:
-			var distance := source.global_position.distance_to(candidate.global_position)
-			# Stationary vehicles are harder to spot; moving tanks reveal themselves sooner.
-			var concealment := 0.78 if candidate.velocity.length() < 1.0 else 1.0
-			if distance > 82.0 * concealment:
-				continue
-			var distance_squared := distance * distance
-			if distance_squared < best_distance:
-				best_distance = distance_squared
-				nearest = candidate
+		if not is_instance_valid(candidate) or candidate.dead or candidate.is_queued_for_deletion() or candidate == source:
+			continue
+		var distance := source.global_position.distance_to(candidate.global_position)
+		# Stationary vehicles are harder to spot; moving tanks reveal themselves sooner.
+		var concealment := 0.78 if candidate.velocity.length() < 1.0 else 1.0
+		if distance > 82.0 * concealment or not _has_line_of_sight(source, candidate):
+			continue
+		var distance_squared := distance * distance
+		if distance_squared < best_distance:
+			best_distance = distance_squared
+			nearest = candidate
 	return nearest
 
 func _input(event: InputEvent) -> void:
@@ -701,7 +720,7 @@ func _finish_battle(victory: bool) -> void:
 		if objective_finish:
 			_show_overlay("ПОРАЖЕНИЕ  •  ТОЧКИ ПОТЕРЯНЫ", "Противник набрал преимущество  •  %d уничтожено" % kills, "В ГАРАЖ")
 		else:
-			_show_overlay("ПОРАЖЕНИЕ  •  КОМАНДА УНИЧТОЖЕНА", "Бой завершён  •  %d уничтожено  •  врагов осталось: %d" % [kills, enemies.size()], "GARAGE")
+			_show_overlay("ПОРАЖЕНИЕ  •  КОМАНДА УНИЧТОЖЕНА", "Бой завершён  •  %d уничтожено  •  врагов осталось: %d" % [kills, enemies.size()], "В АНГАР")
 	_save_profile()
 	get_tree().paused = true
 
