@@ -364,6 +364,8 @@ func _on_enemy_destroyed(tank: Tank) -> void:
 
 func _on_ally_destroyed(tank: Tank) -> void:
 	allies.erase(tank)
+	if not is_instance_valid(player) and allies.is_empty() and not game_over:
+		_finish_battle(false)
 
 func _finish_battle(victory: bool) -> void:
 	if game_over:
