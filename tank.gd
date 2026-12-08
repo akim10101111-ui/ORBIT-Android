@@ -387,9 +387,9 @@ func _build_fallback_vehicle() -> void:
 		hull_size = Vector3(2.2, 0.68, 3.58)
 		glacis_size = Vector3(2.02, 0.2, 1.08)
 		deck_size = Vector3(1.9, 0.2, 0.8)
-		turret_size = Vector3(1.58, 0.4, 1.68)
-		turret_height = 1.36
-		barrel_len = 3.25
+		turret_size = Vector3(1.98, 0.86, 2.12)
+		turret_height = 1.52
+		barrel_len = 2.55
 	# Main hull, glacis, rear deck, exhaust vents and fenders.
 	_box(self, hull_size, Vector3(0, 1.0, 0.02), body_mat)
 	_box(self, glacis_size, Vector3(0, 1.37, -1.12), light).rotation.x = deg_to_rad(-11)
@@ -409,8 +409,21 @@ func _build_fallback_vehicle() -> void:
 	add_child(turret_pivot)
 	_cylinder(turret_pivot, turret_size.x * 0.53, 0.22, 32, Vector3.ZERO, dark)
 	_cylinder(turret_pivot, turret_size.x * 0.46, 0.14, 32, Vector3(0, 0.14, 0), metal)
-	_box(turret_pivot, turret_size, Vector3(0, 0.38, 0.17), body_mat)
-	_box(turret_pivot, Vector3(turret_size.x * 0.84, 0.16, 0.48), Vector3(0, 0.72, -0.49), light).rotation.x = deg_to_rad(-8)
+	if tank_style == 2:
+		# KV-2 keeps its unmistakable tall, box-shaped assault turret.
+		_box(turret_pivot, turret_size, Vector3(0, 0.38, 0.17), body_mat)
+	else:
+		# Rounded cast turret silhouette for T-34-85 and IS-2.
+		var rounded_turret := MeshInstance3D.new()
+		var rounded_mesh := SphereMesh.new()
+		rounded_mesh.radial_segments = 28
+		rounded_mesh.rings = 14
+		rounded_turret.mesh = rounded_mesh
+		rounded_turret.scale = Vector3(turret_size.x * 0.98, turret_size.y * 0.82, turret_size.z * 0.92)
+		rounded_turret.position = Vector3(0, 0.39, 0.17)
+		rounded_turret.material_override = body_mat
+		turret_pivot.add_child(rounded_turret)
+	_box(turret_pivot, Vector3(turret_size.x * 0.78, 0.12, 0.42), Vector3(0, 0.68, -0.48), light).rotation.x = deg_to_rad(-8)
 	# Independent elevation pivot: the gun now raises and lowers separately from the turret.
 	gun_pivot = Node3D.new()
 	gun_pivot.position = Vector3(0, 0.47, -0.94)
@@ -419,9 +432,9 @@ func _build_fallback_vehicle() -> void:
 	_box(gun_pivot, Vector3(0.52, 0.42, 0.32), Vector3.ZERO, dark)
 	# Gun barrel, muzzle brake and mantlet.
 	var barrel_center := -barrel_len * 0.5 - 0.02
-	_cylinder(gun_pivot, 0.145 if tank_style == 0 else 0.19, barrel_len, 24, Vector3(0, 0, barrel_center), metal, Vector3(PI / 2, 0, 0))
+	_cylinder(gun_pivot, 0.145 if tank_style == 0 else (0.235 if tank_style == 2 else 0.19), barrel_len, 24, Vector3(0, 0, barrel_center), metal, Vector3(PI / 2, 0, 0))
 	var muzzle_z := (-3.72 if tank_style != 1 else -3.31) + 0.94
-	_cylinder(gun_pivot, 0.205, 0.34, 20, Vector3(0, 0, muzzle_z), dark, Vector3(PI / 2, 0, 0))
+	_cylinder(gun_pivot, 0.205 if tank_style != 2 else 0.29, 0.34, 20, Vector3(0, 0, muzzle_z), dark, Vector3(PI / 2, 0, 0))
 	_box(gun_pivot, Vector3(0.38, 0.12, 0.33), Vector3(0, 0, muzzle_z - 0.12), dark)
 	# Commander hatch, optics, armor blocks and insignia.
 	_cylinder(turret_pivot, 0.27, 0.13, 20, Vector3(0, 0.72, 0.39), dark)
