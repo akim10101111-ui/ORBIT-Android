@@ -61,6 +61,7 @@ func _physics_process(delta: float) -> void:
 		offset.y = 0.0
 		var distance := offset.length()
 		var toward := offset.normalized()
+		aim_direction = toward
 		if distance > 29.0:
 			desired = toward * move_speed
 		elif distance < 15.0:

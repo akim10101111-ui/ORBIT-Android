@@ -111,16 +111,16 @@ func _make_arena() -> void:
 	var plane := PlaneMesh.new()
 	plane.size = Vector2(156, 156)
 	ground.mesh = plane
-	ground.position.y = -0.55
+	ground.position.y = -0.04
 	ground.material_override = _mat("#77745c", 1.0)
 	ground.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	add_child(ground)
 
-	_add_flat(Vector3(0, -0.27, 0), Vector3(13, 0.08, 150), "#55584f")
-	_add_flat(Vector3(-31, -0.27, 0), Vector3(5.5, 0.07, 150), "#696754")
-	_add_flat(Vector3(32, -0.27, 0), Vector3(5.5, 0.07, 150), "#696754")
+	_add_flat(Vector3(0, -0.005, 0), Vector3(13, 0.05, 150), "#55584f")
+	_add_flat(Vector3(-31, -0.005, 0), Vector3(5.5, 0.05, 150), "#696754")
+	_add_flat(Vector3(32, -0.005, 0), Vector3(5.5, 0.05, 150), "#696754")
 	for z in range(-65, 66, 14):
-		_add_flat(Vector3(0, -0.19, float(z)), Vector3(0.28, 0.035, 5.2), "#b39b6d")
+		_add_flat(Vector3(0, 0.04, float(z)), Vector3(0.28, 0.035, 5.2), "#b39b6d")
 
 	# Ruined industrial blocks and hard cover form multiple combat lanes.
 	_add_building(Vector3(-28, 2.4, -26), Vector3(16, 5, 12), "#686c61")
