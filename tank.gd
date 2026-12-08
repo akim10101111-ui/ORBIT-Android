@@ -87,10 +87,10 @@ func _physics_process(delta: float) -> void:
 		var aim_horizontal := Vector3(aim_direction.x, 0.0, aim_direction.z)
 		if aim_horizontal.length() > 0.05:
 			var yaw := atan2(aim_horizontal.x, -aim_horizontal.z)
-			turret_pivot.rotation.y = turret_rest_rotation.y + wrapf(yaw - rotation.y, -PI, PI)
+			turret_pivot.rotation.y = turret_rest_rotation.y + wrapf(yaw - rotation.y - PI, -PI, PI)
 		if is_instance_valid(gun_pivot):
 			var elevation := atan2(aim_direction.y, maxf(aim_horizontal.length(), 0.05))
-			gun_pivot.rotation.x = gun_rest_rotation.x + clampf(elevation, deg_to_rad(-12.0), deg_to_rad(20.0))
+			gun_pivot.rotation.x = gun_rest_rotation.x - clampf(elevation, deg_to_rad(-12.0), deg_to_rad(20.0))
 
 func _fire() -> void:
 	if reload > 0.0 or dead:
@@ -195,6 +195,8 @@ func _build_vehicle() -> void:
 				model_scale = clampf(model_scale, 0.35, 2.5)
 				visual_root.scale = Vector3.ONE * model_scale
 				visual_root.position.y = -bounds.position.y * model_scale
+				# PanzerWar vehicle meshes use Unity's +Z forward; Godot uses -Z.
+				visual_root.rotation.y = PI
 				var collision := get_node_or_null("CollisionShape3D") as CollisionShape3D
 				if collision and collision.shape is BoxShape3D:
 					(collision.shape as BoxShape3D).size = Vector3(bounds.size.x, bounds.size.y, bounds.size.z) * model_scale * 0.88
@@ -278,10 +280,31 @@ func _build_fallback_vehicle() -> void:
 			_cylinder(self, 0.17, 0.195, 16, Vector3(side * 1.47, 0.52, wz), metal, Vector3(0, 0, PI / 2))
 			_cylinder(self, 0.065, 0.205, 12, Vector3(side * 1.48, 0.52, wz), dark, Vector3(0, 0, PI / 2))
 
+	# Class-specific proportions remain available if a licensed mesh cannot be imported.
+	var hull_size := Vector3(2.28, 0.72, 3.38)
+	var glacis_size := Vector3(2.06, 0.22, 1.0)
+	var deck_size := Vector3(1.94, 0.22, 0.82)
+	var turret_size := Vector3(1.72, 0.56, 1.9)
+	var turret_height := 1.48
+	var barrel_len := 2.7
+	if tank_style == 1:
+		hull_size = Vector3(2.48, 0.86, 3.72)
+		glacis_size = Vector3(2.28, 0.3, 1.15)
+		deck_size = Vector3(2.12, 0.28, 0.92)
+		turret_size = Vector3(1.92, 0.68, 2.05)
+		turret_height = 1.58
+		barrel_len = 2.35
+	elif tank_style == 2:
+		hull_size = Vector3(2.2, 0.68, 3.58)
+		glacis_size = Vector3(2.02, 0.2, 1.08)
+		deck_size = Vector3(1.9, 0.2, 0.8)
+		turret_size = Vector3(1.58, 0.4, 1.68)
+		turret_height = 1.36
+		barrel_len = 3.25
 	# Main hull, glacis, rear deck, exhaust vents and fenders.
-	_box(self, Vector3(2.28, 0.72, 3.38), Vector3(0, 1.0, 0.02), body_mat)
-	_box(self, Vector3(2.06, 0.22, 1.0), Vector3(0, 1.37, -1.12), light).rotation.x = deg_to_rad(-11)
-	_box(self, Vector3(1.94, 0.22, 0.82), Vector3(0, 1.36, 1.18), dark)
+	_box(self, hull_size, Vector3(0, 1.0, 0.02), body_mat)
+	_box(self, glacis_size, Vector3(0, 1.37, -1.12), light).rotation.x = deg_to_rad(-11)
+	_box(self, deck_size, Vector3(0, 1.36, 1.18), dark)
 	for i in range(5):
 		_box(self, Vector3(0.08, 0.035, 0.48), Vector3(-0.45 + float(i) * 0.22, 1.49, 1.16), steel)
 	for side in [-1.0, 1.0]:
@@ -292,15 +315,14 @@ func _build_fallback_vehicle() -> void:
 
 	# Turret is a separate pivot and rotates independently from the hull.
 	turret_pivot = Node3D.new()
-	turret_pivot.position = Vector3(0, 1.48, -0.08)
+	turret_pivot.position = Vector3(0, turret_height, -0.08)
 	add_child(turret_pivot)
-	_cylinder(turret_pivot, 0.91, 0.22, 32, Vector3.ZERO, dark)
-	_cylinder(turret_pivot, 0.79, 0.14, 32, Vector3(0, 0.14, 0), metal)
-	_box(turret_pivot, Vector3(1.72, 0.56, 1.9), Vector3(0, 0.38, 0.17), body_mat)
-	_box(turret_pivot, Vector3(1.45, 0.16, 0.48), Vector3(0, 0.72, -0.49), light).rotation.x = deg_to_rad(-8)
+	_cylinder(turret_pivot, turret_size.x * 0.53, 0.22, 32, Vector3.ZERO, dark)
+	_cylinder(turret_pivot, turret_size.x * 0.46, 0.14, 32, Vector3(0, 0.14, 0), metal)
+	_box(turret_pivot, turret_size, Vector3(0, 0.38, 0.17), body_mat)
+	_box(turret_pivot, Vector3(turret_size.x * 0.84, 0.16, 0.48), Vector3(0, 0.72, -0.49), light).rotation.x = deg_to_rad(-8)
 	_box(turret_pivot, Vector3(0.52, 0.42, 0.32), Vector3(0, 0.42, -0.94), dark)
 	# Gun barrel, muzzle brake and mantlet.
-	var barrel_len := 2.7 if tank_style != 1 else 2.3
 	_cylinder(turret_pivot, 0.145 if tank_style == 0 else 0.19, barrel_len, 18, Vector3(0, 0.47, -2.35), metal, Vector3(PI / 2, 0, 0))
 	var muzzle_z := -3.72 if tank_style != 1 else -3.31
 	_cylinder(turret_pivot, 0.205, 0.34, 18, Vector3(0, 0.47, muzzle_z), dark, Vector3(PI / 2, 0, 0))
