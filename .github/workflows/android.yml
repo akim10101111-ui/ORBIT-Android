@@ -17,6 +17,8 @@ jobs:
       GODOT_ANDROID_KEYSTORE_DEBUG_PASSWORD: android
     steps:
       - uses: actions/checkout@v4
+      - name: Fetch licensed battlefield environment assets
+        run: bash scripts/fetch_game_assets.sh
       - name: Set up Java 17
         uses: actions/setup-java@v4
         with:
