@@ -21,15 +21,33 @@ var overlay: ColorRect
 var overlay_title: Label
 var overlay_sub: Label
 var fire_held := false
+var in_garage := true
+var credits := 2500
+var experience := 0
+var selected_tank := 0
+var engine_level := 0
+var armor_level := 0
+var gun_level := 0
+var ui_root: Control
+var battle_ui: Control
+var garage_screen: ColorRect
+var garage_wallet: Label
+var garage_info: Label
+var engine_upgrade_button: Button
+var armor_upgrade_button: Button
+var gun_upgrade_button: Button
 
 func _ready() -> void:
 	randomize()
+	_load_profile()
 	_make_environment()
 	_make_arena()
 	_spawn_player()
 	_make_camera()
 	_make_hud()
-	_start_wave()
+	_make_garage()
+	in_garage = true
+	get_tree().paused = true
 
 func _process(delta: float) -> void:
 	if not is_instance_valid(player) or game_over:
@@ -224,16 +242,17 @@ func _mat(color: Variant, roughness: float = 0.82) -> StandardMaterial3D:
 	return material
 
 func _spawn_player() -> void:
+	var stats := _selected_tank_stats()
 	player = TankScript.new()
 	player.player_controlled = true
 	player.team = 0
-	player.tank_name = "M-01 VANGUARD"
-	player.tank_style = 0
-	player.hp = 780
-	player.max_hp = 780
-	player.move_speed = 12.5
-	player.reload_time = 0.82
-	player.shot_damage = 145
+	player.tank_name = str(stats["name"])
+	player.tank_style = selected_tank
+	player.hp = int(stats["hp"])
+	player.max_hp = int(stats["hp"])
+	player.move_speed = float(stats["speed"])
+	player.reload_time = float(stats["reload"])
+	player.shot_damage = int(stats["damage"])
 	player.position = Vector3(0, 0, 45)
 	player.destroyed.connect(_on_player_destroyed)
 	add_child(player)
@@ -275,10 +294,16 @@ func _spawn_enemy(index: int, pos: Vector3) -> void:
 func _on_enemy_destroyed(tank: Tank) -> void:
 	enemies.erase(tank)
 	kills += 1
+	credits += 100 + wave * 25
+	experience += 45
+	_save_profile()
 	if enemies.is_empty() and not game_over:
 		_wave_cleared()
 
 func _wave_cleared() -> void:
+	credits += 250 + wave * 50
+	experience += 100
+	_save_profile()
 	wave += 1
 	target_label.text = "SECTOR SECURED  •  REINFORCEMENTS INBOUND"
 	await get_tree().create_timer(2.0).timeout
@@ -290,7 +315,166 @@ func _on_player_destroyed(_tank: Tank) -> void:
 	fire_held = false
 	move_vector = Vector2.ZERO
 	get_tree().paused = true
-	_show_overlay("TANK DESTROYED", "Combat score %d   •   Operation %02d" % [kills, wave], "REDEPLOY")
+	_show_overlay("TANK DESTROYED", "Combat score %d   •   Operation %02d" % [kills, wave], "GARAGE")
+
+
+func _load_profile() -> void:
+	var config := ConfigFile.new()
+	if config.load("user://tank_frontier.cfg") != OK:
+		return
+	credits = int(config.get_value("profile", "credits", credits))
+	experience = int(config.get_value("profile", "experience", experience))
+	selected_tank = clampi(int(config.get_value("profile", "selected_tank", 0)), 0, 2)
+	engine_level = clampi(int(config.get_value("upgrades", "engine", 0)), 0, 5)
+	armor_level = clampi(int(config.get_value("upgrades", "armor", 0)), 0, 5)
+	gun_level = clampi(int(config.get_value("upgrades", "gun", 0)), 0, 5)
+
+func _save_profile() -> void:
+	var config := ConfigFile.new()
+	config.set_value("profile", "credits", credits)
+	config.set_value("profile", "experience", experience)
+	config.set_value("profile", "selected_tank", selected_tank)
+	config.set_value("upgrades", "engine", engine_level)
+	config.set_value("upgrades", "armor", armor_level)
+	config.set_value("upgrades", "gun", gun_level)
+	config.save("user://tank_frontier.cfg")
+
+func _selected_tank_stats() -> Dictionary:
+	var stats := {}
+	match selected_tank:
+		0:
+			stats = {"name": "M-01 VANGUARD", "hp": 780, "speed": 12.5, "reload": 0.82, "damage": 145, "role": "LIGHT TANK  •  FAST FLANKER"}
+		1:
+			stats = {"name": "H-07 IRONCLAD", "hp": 1300, "speed": 8.8, "reload": 1.55, "damage": 220, "role": "HEAVY TANK  •  FRONTLINE ARMOR"}
+		2:
+			stats = {"name": "D-12 SHARPSHOT", "hp": 650, "speed": 11.3, "reload": 1.9, "damage": 310, "role": "TANK DESTROYER  •  HIGH ALPHA"}
+	stats["hp"] = int(stats["hp"]) + armor_level * 110
+	stats["speed"] = float(stats["speed"]) + engine_level * 0.45
+	stats["damage"] = int(stats["damage"]) + gun_level * 18
+	stats["reload"] = maxf(0.55, float(stats["reload"]) - gun_level * 0.055)
+	return stats
+
+func _make_garage() -> void:
+	garage_screen = ColorRect.new()
+	garage_screen.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	garage_screen.color = Color(0.025, 0.045, 0.045, 0.74)
+	garage_screen.mouse_filter = Control.MOUSE_FILTER_STOP
+	ui_root.add_child(garage_screen)
+	var left_title := _label("FIELD GARAGE", 16, "#e7d6ad")
+	left_title.position = Vector2(62, 92)
+	left_title.size = Vector2(420, 36)
+	garage_screen.add_child(left_title)
+	var left_sub := _label("VEHICLE PREVIEW  /  TRAINING GROUNDS", 12, "#d0d5c7")
+	left_sub.position = Vector2(62, 128)
+	left_sub.size = Vector2(440, 26)
+	garage_screen.add_child(left_sub)
+
+	var panel := _panel(garage_screen, Vector2(625, 78), Vector2(620, 560), "#151f20", "#8e9a80")
+	var title := _label("COMMANDER'S GARAGE", 25, "#f1ead8")
+	title.position = Vector2(26, 18)
+	title.size = Vector2(560, 42)
+	panel.add_child(title)
+	garage_wallet = _label("", 15, "#e5c27e")
+	garage_wallet.position = Vector2(28, 62)
+	garage_wallet.size = Vector2(550, 28)
+	panel.add_child(garage_wallet)
+	var choose_title := _label("SELECT YOUR VEHICLE", 13, "#aeb9aa")
+	choose_title.position = Vector2(28, 104)
+	choose_title.size = Vector2(540, 25)
+	panel.add_child(choose_title)
+
+	var light_button := _button(panel, "VANGUARD", Vector2(24, 136), Vector2(178, 52), "#455e47")
+	light_button.add_theme_font_size_override("font_size", 15)
+	light_button.pressed.connect(func(): _select_tank(0))
+	var heavy_button := _button(panel, "IRONCLAD", Vector2(220, 136), Vector2(178, 52), "#725b3f")
+	heavy_button.add_theme_font_size_override("font_size", 15)
+	heavy_button.pressed.connect(func(): _select_tank(1))
+	var destroyer_button := _button(panel, "SHARPSHOT", Vector2(416, 136), Vector2(178, 52), "#4b5c62")
+	destroyer_button.add_theme_font_size_override("font_size", 15)
+	destroyer_button.pressed.connect(func(): _select_tank(2))
+
+	garage_info = _label("", 14, "#e1e5d8")
+	garage_info.position = Vector2(28, 205)
+	garage_info.size = Vector2(560, 80)
+	panel.add_child(garage_info)
+	var upgrade_title := _label("FIELD UPGRADES  •  MAX LEVEL 5", 13, "#aeb9aa")
+	upgrade_title.position = Vector2(28, 297)
+	upgrade_title.size = Vector2(540, 24)
+	panel.add_child(upgrade_title)
+	engine_upgrade_button = _button(panel, "", Vector2(24, 326), Vector2(178, 72), "#384d40")
+	engine_upgrade_button.add_theme_font_size_override("font_size", 14)
+	engine_upgrade_button.pressed.connect(func(): _buy_upgrade("engine"))
+	armor_upgrade_button = _button(panel, "", Vector2(220, 326), Vector2(178, 72), "#514d3a")
+	armor_upgrade_button.add_theme_font_size_override("font_size", 14)
+	armor_upgrade_button.pressed.connect(func(): _buy_upgrade("armor"))
+	gun_upgrade_button = _button(panel, "", Vector2(416, 326), Vector2(178, 72), "#4c4940")
+	gun_upgrade_button.add_theme_font_size_override("font_size", 14)
+	gun_upgrade_button.pressed.connect(func(): _buy_upgrade("gun"))
+	var battle := _button(panel, "ENTER BATTLE", Vector2(24, 427), Vector2(570, 68), "#c29858")
+	battle.add_theme_font_size_override("font_size", 22)
+	battle.add_theme_color_override("font_color", Color("#1d1b14"))
+	battle.pressed.connect(_start_battle)
+	var note := _label("Destroy enemy tanks to earn credits and experience. Upgrades are saved on this device.", 11, "#aeb9aa")
+	note.position = Vector2(28, 505)
+	note.size = Vector2(560, 34)
+	note.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	panel.add_child(note)
+	_refresh_garage()
+
+func _refresh_garage() -> void:
+	if not is_instance_valid(garage_wallet):
+		return
+	garage_wallet.text = "CREDITS  %s     •     EXPERIENCE  %s" % [str(credits), str(experience)]
+	var stats := _selected_tank_stats()
+	garage_info.text = "%s\n%s\nHULL %d     SPEED %.1f     DAMAGE %d     RELOAD %.2fs" % [
+		stats["name"], stats["role"], stats["hp"], stats["speed"], stats["damage"], stats["reload"]
+	]
+	engine_upgrade_button.text = "ENGINE  Lv.%d\n+0.45 SPEED\nCOST %d" % [engine_level, 500 + engine_level * 350]
+	armor_upgrade_button.text = "ARMOR  Lv.%d\n+110 HULL\nCOST %d" % [armor_level, 500 + armor_level * 350]
+	gun_upgrade_button.text = "GUN  Lv.%d\n+18 DAMAGE\nCOST %d" % [gun_level, 500 + gun_level * 350]
+	engine_upgrade_button.disabled = engine_level >= 5
+	armor_upgrade_button.disabled = armor_level >= 5
+	gun_upgrade_button.disabled = gun_level >= 5
+
+func _select_tank(kind: int) -> void:
+	selected_tank = clampi(kind, 0, 2)
+	if is_instance_valid(player):
+		player.queue_free()
+		_spawn_player()
+	_save_profile()
+	_refresh_garage()
+
+func _buy_upgrade(kind: String) -> void:
+	var level := engine_level if kind == "engine" else (armor_level if kind == "armor" else gun_level)
+	if level >= 5:
+		return
+	var cost := 500 + level * 350
+	if credits < cost:
+		garage_info.text = "NOT ENOUGH CREDITS  •  DESTROY MORE ENEMY TANKS"
+		return
+	credits -= cost
+	match kind:
+		"engine":
+			engine_level += 1
+		"armor":
+			armor_level += 1
+		"gun":
+			gun_level += 1
+	_save_profile()
+	_select_tank(selected_tank)
+	_refresh_garage()
+
+func _start_battle() -> void:
+	if is_instance_valid(player):
+		player.hp = player.max_hp
+	in_garage = false
+	paused = false
+	game_over = false
+	kills = 0
+	wave = 1
+	garage_screen.visible = false
+	get_tree().paused = false
+	_start_wave()
 
 func _make_camera() -> void:
 	camera = Camera3D.new()
@@ -317,7 +501,11 @@ func _make_hud() -> void:
 	var root := Control.new()
 	root.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	layer.add_child(root)
-	var top := _panel(root, Vector2(22, 18), Vector2(860, 66), "#121a1d", "#728078")
+	ui_root = root
+	battle_ui = Control.new()
+	battle_ui.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	root.add_child(battle_ui)
+	var top := _panel(battle_ui, Vector2(22, 18), Vector2(860, 66), "#121a1d", "#728078")
 	var brand := _label("TANK FRONTIER", 22, "#f1ead8")
 	brand.position = Vector2(18, 4)
 	brand.size = Vector2(235, 28)
@@ -334,7 +522,7 @@ func _make_hud() -> void:
 	status_label.position = Vector2(585, 17)
 	status_label.size = Vector2(220, 32)
 	top.add_child(status_label)
-	var hp_panel := _panel(root, Vector2(22, 96), Vector2(310, 60), "#121a1d", "#56645e")
+	var hp_panel := _panel(battle_ui, Vector2(22, 96), Vector2(310, 60), "#121a1d", "#56645e")
 	hp_label = _label("HULL 780 / 780", 16, "#9dd59b")
 	hp_label.position = Vector2(16, 8)
 	hp_label.size = Vector2(270, 24)
@@ -351,17 +539,17 @@ func _make_hud() -> void:
 	target_label = _label("NO HOSTILE CONTACT", 13, "#f0d7a4")
 	target_label.position = Vector2(24, 166)
 	target_label.size = Vector2(390, 28)
-	root.add_child(target_label)
-	pause_button = _button(root, "Ⅱ", Vector2(1120, 20), Vector2(130, 58), "#29332f")
+	battle_ui.add_child(target_label)
+	pause_button = _button(battle_ui, "Ⅱ", Vector2(1120, 20), Vector2(130, 58), "#29332f")
 	pause_button.add_theme_font_size_override("font_size", 25)
 	pause_button.pressed.connect(_toggle_pause)
 
-	var pad := _panel(root, Vector2(25, 505), Vector2(240, 190), "#101719", "#718078")
+	var pad := _panel(battle_ui, Vector2(25, 505), Vector2(240, 190), "#101719", "#718078")
 	_add_direction(pad, "▲", Vector2(84, 8), Vector2(70, 52), Vector2(0, -1))
 	_add_direction(pad, "◀", Vector2(10, 68), Vector2(70, 52), Vector2(-1, 0))
 	_add_direction(pad, "▼", Vector2(84, 128), Vector2(70, 52), Vector2(0, 1))
 	_add_direction(pad, "▶", Vector2(158, 68), Vector2(70, 52), Vector2(1, 0))
-	var fire := _button(root, "FIRE", Vector2(1080, 552), Vector2(170, 140), "#d39a45")
+	var fire := _button(battle_ui, "FIRE", Vector2(1080, 552), Vector2(170, 140), "#d39a45")
 	fire.add_theme_font_size_override("font_size", 26)
 	fire.add_theme_color_override("font_color", Color("#201b13"))
 	fire.button_down.connect(func(): fire_held = true)
@@ -370,7 +558,7 @@ func _make_hud() -> void:
 	hint.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
 	hint.position = Vector2(780, 674)
 	hint.size = Vector2(280, 22)
-	root.add_child(hint)
+	battle_ui.add_child(hint)
 
 	overlay = ColorRect.new()
 	overlay.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
