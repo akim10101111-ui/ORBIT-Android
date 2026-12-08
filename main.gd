@@ -168,8 +168,8 @@ func _process(delta: float) -> void:
 			if is_instance_valid(enemy) and not enemy.dead:
 				enemy.target = _nearest_tank(enemy, living_team)
 
-		status_label.text = "DESTROYED  %02d" % kills
-		wave_label.text = "TEAM  %02d / 07     ENEMIES  %02d / 07" % [living_team.size(), enemies.size()]
+		status_label.text = "УНИЧТОЖЕНО  %02d" % kills
+		wave_label.text = "СОЮЗНИКИ  %02d / 07     ПРОТИВНИКИ  %02d / 07" % [living_team.size(), enemies.size()]
 		if is_instance_valid(battle_timer_label):
 			var total_seconds := int(battle_time)
 			battle_timer_label.text = "%02d:%02d" % [int(total_seconds / 60), total_seconds % 60]
@@ -696,12 +696,12 @@ func _finish_battle(victory: bool) -> void:
 		if objective_finish:
 			_show_overlay("ПОБЕДА  •  ТОЧКИ ЗАХВАЧЕНЫ", "Контроль карты выигран  •  %d уничтожено  •  +1200 кредитов" % kills, "В ГАРАЖ")
 		else:
-			_show_overlay("VICTORY  •  ENEMY TEAM DESTROYED", "7v7 battle complete  •  %d kills  •  +1200 credits" % kills, "GARAGE")
+			_show_overlay("ПОБЕДА  •  КОМАНДА ПРОТИВНИКА УНИЧТОЖЕНА", "Бой 7 на 7 завершён  •  %d уничтожено  •  +1200 кредитов" % kills, "В АНГАР")
 	else:
 		if objective_finish:
 			_show_overlay("ПОРАЖЕНИЕ  •  ТОЧКИ ПОТЕРЯНЫ", "Противник набрал преимущество  •  %d уничтожено" % kills, "В ГАРАЖ")
 		else:
-			_show_overlay("DEFEAT  •  TEAM ELIMINATED", "Battle ended  •  %d kills  •  %d enemies remain" % [kills, enemies.size()], "GARAGE")
+			_show_overlay("ПОРАЖЕНИЕ  •  КОМАНДА УНИЧТОЖЕНА", "Бой завершён  •  %d уничтожено  •  врагов осталось: %d" % [kills, enemies.size()], "GARAGE")
 	_save_profile()
 	get_tree().paused = true
 
@@ -712,7 +712,7 @@ func _on_player_destroyed(_tank: Tank) -> void:
 	if allies.is_empty():
 		_finish_battle(false)
 	else:
-		target_label.text = "TANK DESTROYED  •  SPECTATING ALLIES"
+		target_label.text = "ТАНК УНИЧТОЖЕН  •  НАБЛЮДЕНИЕ ЗА СОЮЗНИКАМИ"
 
 
 func _load_profile() -> void:
@@ -1180,7 +1180,7 @@ func _make_hud() -> void:
 	brand.position = Vector2(18, 4)
 	brand.size = Vector2(235, 28)
 	top.add_child(brand)
-	var sub := _label("ARMORED COMBAT  /  TRAINING GROUNDS", 10, "#9fa99e")
+	var sub := _label("БРОНЕБОЙНЫЕ ОПЕРАЦИИ  /  ПОЛИГОН", 10, "#9fa99e")
 	sub.position = Vector2(19, 34)
 	sub.size = Vector2(270, 20)
 	top.add_child(sub)
@@ -1285,17 +1285,17 @@ func _make_hud() -> void:
 	overlay.visible = false
 	root.add_child(overlay)
 	var modal := _panel(overlay, Vector2(390, 218), Vector2(500, 285), "#131c1f", "#a38d65")
-	overlay_title = _label("PAUSED", 30, "#f2ead8")
+	overlay_title = _label("ПАУЗА", 30, "#f2ead8")
 	overlay_title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	overlay_title.position = Vector2(24, 35)
 	overlay_title.size = Vector2(452, 54)
 	modal.add_child(overlay_title)
-	overlay_sub = _label("Battle systems on hold", 15, "#b7c0b4")
+	overlay_sub = _label("Бой приостановлен", 15, "#b7c0b4")
 	overlay_sub.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	overlay_sub.position = Vector2(24, 105)
 	overlay_sub.size = Vector2(452, 40)
 	modal.add_child(overlay_sub)
-	var action := _button(modal, "CONTINUE", Vector2(115, 190), Vector2(270, 58), "#b88a4e")
+	var action := _button(modal, "ПРОДОЛЖИТЬ", Vector2(115, 190), Vector2(270, 58), "#b88a4e")
 	action.add_theme_color_override("font_color", Color("#201a12"))
 	action.pressed.connect(func():
 		if game_over:
