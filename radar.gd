@@ -30,7 +30,7 @@ func _draw() -> void:
 	draw_rect(map_rect, Color(0.72, 0.7, 0.57, 0.12), false, 1.0)
 	var font := ThemeDB.fallback_font
 	if font:
-		draw_string(font, Vector2(10, 17), "TACTICAL RADAR", HORIZONTAL_ALIGNMENT_LEFT, -1, 10, Color("#e6d9b8"))
+		draw_string(font, Vector2(10, 17), "РАДАР", HORIZONTAL_ALIGNMENT_LEFT, -1, 10, Color("#e6d9b8"))
 	for unit in friendly_units:
 		if is_instance_valid(unit) and not unit.is_queued_for_deletion():
 			_draw_unit(unit, map_rect, Color("#8bd59a"), 3.2)
