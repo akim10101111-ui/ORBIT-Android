@@ -12,8 +12,10 @@ var projectile_color := Color("#f4cd7b")
 var spent := false
 
 func _ready() -> void:
-	collision_layer = 2
-	collision_mask = 1
+	collision_layer = 0
+	collision_mask = 0
+	monitoring = false
+	monitorable = false
 	var collision := CollisionShape3D.new()
 	var shape := SphereShape3D.new()
 	shape.radius = 0.12
@@ -53,7 +55,6 @@ func _ready() -> void:
 	tracer.position.z = 0.82
 	tracer.material_override = metal
 	add_child(tracer)
-	body_entered.connect(_on_body_entered)
 	if direction.length() > 0.05:
 		look_at(global_position + direction.normalized(), Vector3.UP)
 
