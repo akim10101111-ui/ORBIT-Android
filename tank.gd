@@ -183,47 +183,9 @@ func take_damage(amount: int) -> void:
 	take_hit(amount, 999, Vector3(0, 0, 1), 0)
 
 func _build_vehicle() -> void:
-	var model_paths := [
-		"res://assets/vehicles/t34_85.fbx",
-		"res://assets/vehicles/is_2.fbx",
-		"res://assets/vehicles/kv2.fbx"
-	]
-	var model_resource: Resource = load(model_paths[clampi(tank_style, 0, 2)])
-	if model_resource == null:
-		push_error("Unable to load imported vehicle scene: " + model_paths[clampi(tank_style, 0, 2)])
-		_build_fallback_vehicle()
-		return
-	if model_resource is PackedScene:
-		visual_root = (model_resource as PackedScene).instantiate() as Node3D
-		if is_instance_valid(visual_root):
-			visual_root.name = "ImportedVehicle"
-			add_child(visual_root)
-			turret_pivot = visual_root.find_child("Turret", true, false) as Node3D
-			if not is_instance_valid(turret_pivot):
-				turret_pivot = visual_root.find_child("gunRoot", true, false) as Node3D
-			gun_pivot = visual_root.find_child("Gun", true, false) as Node3D
-			if is_instance_valid(turret_pivot):
-				turret_rest_rotation = turret_pivot.rotation
-			if is_instance_valid(gun_pivot):
-				gun_rest_rotation = gun_pivot.rotation
-			var bounds := _measure_visual_bounds(visual_root, Transform3D.IDENTITY)
-			if bounds.size.z > 0.1:
-				var model_scale := 7.2 / bounds.size.z
-				model_scale = clampf(model_scale, 0.35, 2.5)
-				visual_root.scale = Vector3.ONE * model_scale
-				visual_root.position.y = -bounds.position.y * model_scale
-				# PanzerWar vehicle meshes use Unity's +Z forward; Godot uses -Z.
-				visual_root.rotation.y = PI
-				var collision := get_node_or_null("CollisionShape3D") as CollisionShape3D
-				if collision and collision.shape is BoxShape3D:
-					(collision.shape as BoxShape3D).size = Vector3(bounds.size.x, bounds.size.y, bounds.size.z) * model_scale * 0.88
-					collision.position.y = (bounds.position.y + bounds.size.y * 0.5) * model_scale
-			_apply_vehicle_materials(visual_root)
-			if is_instance_valid(turret_pivot):
-				return
-			push_error("Imported tank model has no rotating turret node: " + model_paths[clampi(tank_style, 0, 2)])
-			visual_root.queue_free()
-			visual_root = null
+	# The bundled FBX files fail Godot 4.3's ufbx importer (and their texture
+	# files are placeholder PNGs). Never try to instance those broken resources:
+	# use the fully generated in-engine vehicle until valid GLB replacements land.
 	_build_fallback_vehicle()
 
 func _measure_visual_bounds(node: Node3D, parent_transform: Transform3D) -> AABB:
