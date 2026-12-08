@@ -393,7 +393,54 @@ func _make_arena() -> void:
 	_add_cover(Vector3(0, 0.9, 73), Vector3(145, 1.8, 2), "#595f56")
 	_add_cover(Vector3(-73, 0.9, 0), Vector3(2, 1.8, 145), "#595f56")
 	_add_cover(Vector3(73, 0.9, 0), Vector3(2, 1.8, 145), "#595f56")
+	_populate_map_assets()
 	_make_capture_points()
+
+func _populate_map_assets() -> void:
+	if selected_map == 0:
+		_spawn_map_asset("res://assets/world/factory/crane.glb", Vector3(-46, 0, -8), 0.9, 0.0, Vector3(2.2, 8.0, 2.2))
+		_spawn_map_asset("res://assets/world/factory/machine-fortified.glb", Vector3(43, 0, -17), 1.8, PI * 0.5, Vector3(3.0, 3.2, 3.0))
+		_spawn_map_asset("res://assets/world/factory/pipe-large-long.glb", Vector3(-16, 1.2, 24), 1.35, PI * 0.5)
+		_spawn_map_asset("res://assets/world/factory/pipe-large-bend.glb", Vector3(18, 1.1, -24), 1.3, 0.0)
+		_spawn_map_asset("res://assets/world/factory/conveyor-bars.glb", Vector3(16, 0.1, 45), 1.2, PI * 0.5)
+		_spawn_map_asset("res://assets/world/factory/box-large.glb", Vector3(45, 0.1, 48), 1.8, 0.0, Vector3(1.6, 1.5, 1.6))
+	elif selected_map == 1:
+		for pos in [Vector3(-62, 0, -55), Vector3(62, 0, -55), Vector3(-62, 0, 55), Vector3(62, 0, 55), Vector3(-64, 0, 0), Vector3(64, 0, 0)]:
+			_spawn_map_asset("res://assets/world/nature/tree_oak.glb", pos, 1.55, randf() * TAU, Vector3(0.55, 6.0, 0.55))
+		_spawn_map_asset("res://assets/world/nature/tree_detailed.glb", Vector3(-48, 0, 57), 1.4, 0.3, Vector3(0.45, 5.5, 0.45))
+		_spawn_map_asset("res://assets/world/nature/tree_detailed.glb", Vector3(48, 0, -57), 1.4, 1.7, Vector3(0.45, 5.5, 0.45))
+		_spawn_map_asset("res://assets/world/nature/fence_planks.glb", Vector3(-17, 0, 18), 1.5, PI * 0.5)
+		_spawn_map_asset("res://assets/world/nature/fence_planks.glb", Vector3(17, 0, -18), 1.5, PI * 0.5)
+		_spawn_map_asset("res://assets/world/nature/plant_bushDetailed.glb", Vector3(-44, 0, 50), 1.8)
+		_spawn_map_asset("res://assets/world/nature/plant_bushDetailed.glb", Vector3(44, 0, -50), 1.8)
+	else:
+		for item in [["rock_largeA.glb", Vector3(-43, 0, -44), 1.7], ["rock_largeB.glb", Vector3(43, 0, -44), 1.8], ["rock_tallA.glb", Vector3(-44, 0, 43), 1.45], ["rock_largeA.glb", Vector3(44, 0, 43), 1.6], ["rock_largeB.glb", Vector3(-62, 0, 8), 1.8], ["rock_tallA.glb", Vector3(62, 0, -8), 1.5]]:
+			_spawn_map_asset("res://assets/world/nature/" + str(item[0]), item[1], float(item[2]), randf() * TAU, Vector3(1.3, 1.6, 1.3))
+		_spawn_map_asset("res://assets/world/nature/tree_pineTallA_detailed.glb", Vector3(-64, 0, -56), 1.35, 0.0, Vector3(0.5, 5.5, 0.5))
+		_spawn_map_asset("res://assets/world/nature/tree_pineTallB_detailed.glb", Vector3(64, 0, 56), 1.35, 1.1, Vector3(0.5, 5.5, 0.5))
+
+func _spawn_map_asset(path: String, at: Vector3, scale_value: float, yaw: float = 0.0, collision_size: Vector3 = Vector3.ZERO) -> void:
+	if not ResourceLoader.exists(path):
+		return
+	var packed := load(path) as PackedScene
+	if packed == null:
+		return
+	var prop := packed.instantiate() as Node3D
+	if prop == null:
+		return
+	prop.position = at
+	prop.rotation.y = yaw
+	prop.scale = Vector3.ONE * scale_value
+	arena_root.add_child(prop)
+	if collision_size.length() > 0.01:
+		var obstacle := StaticBody3D.new()
+		obstacle.position = at + Vector3(0, collision_size.y * 0.5, 0)
+		var shape_node := CollisionShape3D.new()
+		var shape := BoxShape3D.new()
+		shape.size = collision_size
+		shape_node.shape = shape
+		obstacle.add_child(shape_node)
+		arena_root.add_child(obstacle)
 
 func _add_terrain_hill(center: Vector3, radius: float, height: float) -> void:
 	var surface := SurfaceTool.new()
