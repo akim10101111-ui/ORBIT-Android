@@ -416,6 +416,8 @@ func _build_fallback_vehicle() -> void:
 		# Rounded cast turret silhouette for T-34-85 and IS-2.
 		var rounded_turret := MeshInstance3D.new()
 		var rounded_mesh := SphereMesh.new()
+		rounded_mesh.radius = 0.5
+		rounded_mesh.height = 1.0
 		rounded_mesh.radial_segments = 28
 		rounded_mesh.rings = 14
 		rounded_turret.mesh = rounded_mesh
