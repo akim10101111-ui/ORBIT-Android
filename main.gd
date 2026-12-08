@@ -730,8 +730,8 @@ func _spawn_ally(index: int, pos: Vector3) -> void:
 	ally.move_speed = [10.0, 7.4, 8.8][index % 3]
 	ally.has_capture_goal = true
 	ally.capture_goal = _capture_position_for_team(0, index)
-	ally.reload_time = [1.35, 1.9, 1.65][index % 3]
-	ally.shot_damage = [72, 110, 92][index % 3]
+	ally.reload_time = [4.8, 8.4, 12.0][index % 3]
+	ally.shot_damage = [180, 390, 560][index % 3]
 	ally.destroyed.connect(_on_ally_destroyed)
 	add_child(ally)
 	allies.append(ally)
@@ -751,18 +751,18 @@ func _spawn_enemy(index: int, pos: Vector3) -> void:
 	if enemy.tank_style == 0:
 		enemy.hp = 390 + wave * 20
 		enemy.move_speed = 10.4
-		enemy.reload_time = 1.35
-		enemy.shot_damage = 70
+		enemy.reload_time = 4.8
+		enemy.shot_damage = 170
 	elif enemy.tank_style == 1:
 		enemy.hp = 680 + wave * 28
 		enemy.move_speed = 7.0
-		enemy.reload_time = 2.0
-		enemy.shot_damage = 115
+		enemy.reload_time = 8.4
+		enemy.shot_damage = 360
 	else:
 		enemy.hp = 480 + wave * 24
 		enemy.move_speed = 8.6
-		enemy.reload_time = 1.65
-		enemy.shot_damage = 92
+		enemy.reload_time = 12.0
+		enemy.shot_damage = 520
 	enemy.max_hp = enemy.hp
 	enemy.armor_multiplier = [0.92, 1.28, 1.08][enemy.tank_style]
 	enemy.destroyed.connect(_on_enemy_destroyed)
@@ -852,14 +852,14 @@ func _selected_tank_stats() -> Dictionary:
 	var stats := {}
 	match selected_tank:
 		0:
-			stats = {"name": "T-34-85", "hp": 780, "speed": 12.5, "reload": 0.82, "damage": 145, "role": "СРЕДНИЙ ТАНК  •  МОБИЛЬНАЯ ПОДДЕРЖКА"}
+			stats = {"name": "T-34-85", "hp": 1100, "speed": 12.5, "reload": 4.8, "damage": 180, "role": "СРЕДНИЙ ТАНК  •  МОБИЛЬНАЯ ПОДДЕРЖКА"}
 		1:
-			stats = {"name": "ИС-2", "hp": 1300, "speed": 8.8, "reload": 1.55, "damage": 220, "role": "ТЯЖЁЛЫЙ ТАНК  •  БРОНЯ И ПРОРЫВ"}
+			stats = {"name": "ИС-2", "hp": 1700, "speed": 8.8, "reload": 8.4, "damage": 390, "role": "ТЯЖЁЛЫЙ ТАНК  •  БРОНЯ И ПРОРЫВ"}
 		2:
-			stats = {"name": "КВ-2", "hp": 1120, "speed": 7.8, "reload": 2.2, "damage": 310, "role": "ТЯЖЁЛЫЙ ШТУРМОВОЙ  •  МОЩНОЕ ОРУДИЕ"}
-	stats["hp"] = int(stats["hp"]) + armor_level * 110
+			stats = {"name": "КВ-2", "hp": 1500, "speed": 7.8, "reload": 12.0, "damage": 560, "role": "ТЯЖЁЛЫЙ ШТУРМОВОЙ  •  МОЩНОЕ ОРУДИЕ"}
+	stats["hp"] = int(stats["hp"]) + armor_level * 160
 	stats["speed"] = float(stats["speed"]) + engine_level * 0.45
-	stats["damage"] = int(stats["damage"]) + gun_level * 18
+	stats["damage"] = int(stats["damage"]) + gun_level * 32
 	stats["armor"] = [0.95, 1.38, 1.24][selected_tank] * (1.0 + armor_level * 0.1)
 	stats["reload"] = maxf(0.55, float(stats["reload"]) - gun_level * 0.055)
 	return stats
