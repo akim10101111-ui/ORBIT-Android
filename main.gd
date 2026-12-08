@@ -190,6 +190,12 @@ func _make_arena() -> void:
 	ground.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	arena_root.add_child(ground)
 
+	# Traversable terrain elevations create hull-down positions and alternate firing lanes.
+	_add_terrain_hill(Vector3(-48, -0.18, -12), 13.0, 3.0)
+	_add_terrain_hill(Vector3(47, -0.18, 18), 14.0, 3.6)
+	_add_terrain_hill(Vector3(0, -0.18, -49), 11.0, 2.4)
+	_add_terrain_hill(Vector3(0, -0.18, 48), 10.0, 1.8)
+
 	_add_flat(Vector3(0, -0.005, 0), Vector3(13, 0.05, 150), "#55584f")
 	_add_flat(Vector3(-31, -0.005, 0), Vector3(5.5, 0.05, 150), "#696754")
 	_add_flat(Vector3(32, -0.005, 0), Vector3(5.5, 0.05, 150), "#696754")
@@ -233,6 +239,49 @@ func _make_arena() -> void:
 	_add_cover(Vector3(0, 0.9, 73), Vector3(145, 1.8, 2), "#595f56")
 	_add_cover(Vector3(-73, 0.9, 0), Vector3(2, 1.8, 145), "#595f56")
 	_add_cover(Vector3(73, 0.9, 0), Vector3(2, 1.8, 145), "#595f56")
+
+func _add_terrain_hill(center: Vector3, radius: float, height: float) -> void:
+	var surface := SurfaceTool.new()
+	surface.begin(Mesh.PRIMITIVE_TRIANGLES)
+	var rings := 7
+	var segments := 32
+	for ring in range(rings):
+		var r0 := float(ring) / float(rings)
+		var r1 := float(ring + 1) / float(rings)
+		for segment in range(segments):
+			var a0 := TAU * float(segment) / float(segments)
+			var a1 := TAU * float(segment + 1) / float(segments)
+			var p00 := _hill_vertex(r0, a0, radius, height)
+			var p01 := _hill_vertex(r0, a1, radius, height)
+			var p10 := _hill_vertex(r1, a0, radius, height)
+			var p11 := _hill_vertex(r1, a1, radius, height)
+			surface.add_vertex(p00)
+			surface.add_vertex(p10)
+			surface.add_vertex(p11)
+			surface.add_vertex(p00)
+			surface.add_vertex(p11)
+			surface.add_vertex(p01)
+	surface.generate_normals()
+	var hill_mesh := surface.commit()
+	var material := _mat("#77745c", 1.0)
+	material.vertex_color_use_as_albedo = false
+	var hill := MeshInstance3D.new()
+	hill.mesh = hill_mesh
+	hill.position = center
+	hill.material_override = material
+	arena_root.add_child(hill)
+	var body := StaticBody3D.new()
+	body.position = center
+	var collision := CollisionShape3D.new()
+	var shape := ConcavePolygonShape3D.new()
+	shape.set_faces(hill_mesh.get_faces())
+	collision.shape = shape
+	body.add_child(collision)
+	arena_root.add_child(body)
+
+func _hill_vertex(radial: float, angle: float, radius: float, height: float) -> Vector3:
+	var y := height * pow(1.0 - radial, 1.65)
+	return Vector3(cos(angle) * radius * radial, y, sin(angle) * radius * radial)
 
 func _add_building(pos: Vector3, size: Vector3, color: String) -> void:
 	_add_static_box(pos, size, color)
