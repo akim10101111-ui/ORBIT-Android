@@ -281,7 +281,7 @@ func _fire() -> void:
 	if ammo_type == 1:
 		shell.damage = int(float(shot_damage) * 0.9)
 		shell.penetration = 225
-		shell.speed = 78.0
+		shell.speed = 112.0
 		shell.projectile_color = Color("#d8e6e9") if team == 0 else Color("#ffc0a5")
 	elif ammo_type == 2:
 		shell.damage = int(float(shot_damage) * 1.55)
@@ -423,6 +423,11 @@ func _build_vehicle() -> void:
 					(collision.shape as BoxShape3D).size = Vector3(bounds.size.x, bounds.size.y, bounds.size.z) * model_scale * 0.88
 					collision.position.y = (bounds.position.y + bounds.size.y * 0.5) * model_scale
 			_apply_vehicle_materials(visual_root)
+			running_wheels.clear()
+			for gear_node in visual_root.find_children("*", "Node3D", true, false):
+				var gear_name := gear_node.name.to_lower()
+				if "wheel" in gear_name or "roadroller" in gear_name or "road_wheel" in gear_name:
+					running_wheels.append(gear_node as Node3D)
 			if is_instance_valid(turret_pivot):
 				imported_model_loaded = true
 				print("VEHICLE_MODEL_SOURCE=FBX | ", tank_name, " | turret=", turret_pivot.name, " | gun=", is_instance_valid(gun_pivot))
