@@ -75,6 +75,7 @@ jobs:
           set -o pipefail
           xvfb-run -a env LIBGL_ALWAYS_SOFTWARE=1 godot --path . --rendering-method gl_compatibility --audio-driver Dummy --quit-after 120 2>&1 | tee build/smoke.log
           if grep -E "SCRIPT ERROR|Parse Error" build/smoke.log; then exit 1; fi
+          grep -q "PBR_TERRAIN_ACTIVE" build/smoke.log
       - name: Export installable Android APK
         run: |
           set -o pipefail
