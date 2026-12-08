@@ -13,6 +13,7 @@ var aim_yaw_offset := 0.0
 var camera: Camera3D
 var status_label: Label
 var hp_label: Label
+var health_fill: ColorRect
 var wave_label: Label
 var target_label: Label
 var pause_button: Button
@@ -53,6 +54,9 @@ func _process(delta: float) -> void:
 		if fire_held:
 			player.request_fire()
 		hp_label.text = "HULL  %d / %d" % [player.hp, player.max_hp]
+		if is_instance_valid(health_fill):
+			health_fill.size.x = 276.0 * float(player.hp) / float(player.max_hp)
+			health_fill.color = Color("#8dbe83") if player.hp > player.max_hp * 0.5 else (Color("#d6aa59") if player.hp > player.max_hp * 0.25 else Color("#d36e5c"))
 		status_label.text = "DESTROYED  %02d" % kills
 		wave_label.text = "OPERATION  %02d     HOSTILES  %02d" % [wave, enemies.size()]
 	_update_camera(delta)
@@ -340,10 +344,10 @@ func _make_hud() -> void:
 	bar_bg.size = Vector2(276, 7)
 	bar_bg.color = Color("#333b36")
 	hp_panel.add_child(bar_bg)
-	var fill := ColorRect.new()
-	fill.size = Vector2(276, 7)
-	fill.color = Color("#8dbe83")
-	bar_bg.add_child(fill)
+	health_fill = ColorRect.new()
+	health_fill.size = Vector2(276, 7)
+	health_fill.color = Color("#8dbe83")
+	bar_bg.add_child(health_fill)
 	target_label = _label("NO HOSTILE CONTACT", 13, "#f0d7a4")
 	target_label.position = Vector2(24, 166)
 	target_label.size = Vector2(390, 28)

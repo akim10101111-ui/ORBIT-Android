@@ -2,6 +2,7 @@ config_version=5
 
 [application]
 config/name="Tank Frontier"
+config/icon="res://icon.svg"
 run/main_scene="res://Main.tscn"
 config/features=PackedStringArray("4.3", "GL Compatibility")
 config/description="Third-person 3D armored combat game for Android"
