@@ -148,7 +148,7 @@ func _process(delta: float) -> void:
 			living_team.append(player)
 			if refresh_targets:
 				player_target_cache = _nearest_tank(player, enemies)
-			var nearest := player_target_cache if is_instance_valid(player_target_cache) and not player_target_cache.dead else null
+			var nearest: Tank = player_target_cache if is_instance_valid(player_target_cache) and not player_target_cache.dead else null
 			var aim_yaw := player.rotation.y + aim_yaw_offset
 			var horizontal_scale := cos(aim_pitch_offset)
 			var manual_aim := Vector3(sin(aim_yaw) * horizontal_scale, sin(aim_pitch_offset), -cos(aim_yaw) * horizontal_scale)
@@ -1221,6 +1221,9 @@ func _enter_battle_after_loading() -> void:
 	game_over = false
 	kills = 0
 	wave = 1
+	target_scan_timer = 0.0
+	player_target_cache = null
+	visible_contacts_cache.clear()
 	repair_used = false
 	if is_instance_valid(repair_button):
 		repair_button.disabled = false
@@ -1235,6 +1238,8 @@ func _return_to_garage() -> void:
 			unit.queue_free()
 	allies.clear()
 	enemies.clear()
+	player_target_cache = null
+	visible_contacts_cache.clear()
 	in_garage = true
 	if not is_instance_valid(player) or player.is_queued_for_deletion():
 		_spawn_player()
@@ -1477,8 +1482,8 @@ func _toggle_pause() -> void:
 	paused = not paused
 	get_tree().paused = paused
 	overlay.visible = paused
-	overlay_title.text = "PAUSED"
-	overlay_sub.text = "Battle systems on hold"
+	overlay_title.text = "ПАУЗА"
+	overlay_sub.text = "Бой приостановлен"
 	pause_button.text = "▶" if paused else "Ⅱ"
 
 func _show_overlay(title: String, subtitle: String, action_text: String) -> void:
