@@ -242,7 +242,7 @@ func take_hit(amount: int, penetration: int, shell_direction: Vector3, incoming_
 	if incoming_ammo != 2 and rolled_penetration < effective_armor * 0.72:
 		hit_flash = 0.12
 		return false
-	var final_damage := amount
+	var final_damage := maxi(1, int(round(float(amount) * randf_range(0.75, 1.25))))
 	if incoming_ammo == 2:
 		if penetration < effective_armor:
 			final_damage = maxi(1, int(float(amount) * 0.38))
