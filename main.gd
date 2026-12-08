@@ -1144,7 +1144,7 @@ func _refresh_map_buttons() -> void:
 func _unlock_tank(kind: int) -> void:
 	if kind < 1 or kind > 2 or unlocked_tanks[kind]:
 		return
-	var required_xp := [0, 1200, 2800][kind]
+	var required_xp: int = [0, 1200, 2800][kind]
 	if experience < required_xp:
 		garage_info.text = "НЕДОСТАТОЧНО ОПЫТА  •  НУЖНО %d XP" % required_xp
 		return
@@ -1178,7 +1178,7 @@ func _refresh_garage() -> void:
 		if i == selected_tank:
 			state = "   ✓"
 		elif not unlocked_tanks[i]:
-			var research_cost := [0, 1200, 2800][i]
+			var research_cost: int = [0, 1200, 2800][i]
 			state = "   ОТКРЫТЬ • %d XP" % research_cost
 		tank_choice_buttons[i].text = ["T-34-85  /  VI", "ИС-2  /  VII", "КВ-2  /  VI"][i] + state
 		tank_choice_buttons[i].disabled = not unlocked_tanks[i]
