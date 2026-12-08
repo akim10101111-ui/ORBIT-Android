@@ -8,6 +8,8 @@ var wave := 1
 var paused := false
 var game_over := false
 var touch_vec := Vector2.ZERO
+var held_directions: Dictionary = {}
+var fire_held := false
 var status_label: Label
 var hp_label: Label
 var wave_label: Label
@@ -38,6 +40,8 @@ func _process(_delta):
 					nearest = e
 		if nearest:
 			player.touch_aim = (nearest.global_position - player.global_position).normalized()
+		if fire_held:
+			player.fire_requested = true
 		else:
 			player.touch_aim = Vector2.ZERO
 		hp_label.text = "ARMOR  %d / 100" % max(0, player.hp)
@@ -192,7 +196,9 @@ func _make_hud():
 	fire.add_theme_stylebox_override("normal",_style("#f2c56c","#ffe0a0",24,1))
 	fire.add_theme_stylebox_override("hover",_style("#ffda8b","#fff0c8",24,1))
 	layer.add_child(fire)
-	fire.pressed.connect(_fire)
+	fire.button_down.connect(func(): fire_held=true)
+	fire.button_up.connect(func(): fire_held=false)
+	fire.mouse_exited.connect(func(): if not Input.is_mouse_button_pressed(MOUSE_BUTTON_LEFT): fire_held=false)
 	overlay=ColorRect.new()
 	overlay.position=Vector2(0,0); overlay.size=Vector2(1280,720)
 	overlay.color=Color(0,0,0,0.68); overlay.visible=false
@@ -211,9 +217,16 @@ func _add_hold_button(parent:Control,caption:String,pos:Vector2,size:Vector2,dir
 	var b=_button(caption,size,pos)
 	b.add_theme_font_size_override("font_size",24)
 	parent.add_child(b)
-	b.button_down.connect(func(): touch_vec=dir)
-	b.button_up.connect(func(): touch_vec=Vector2.ZERO)
-	b.mouse_exited.connect(func(): if not Input.is_mouse_button_pressed(MOUSE_BUTTON_LEFT): touch_vec=Vector2.ZERO)
+	var key = "%s_%s" % [caption, pos]
+	b.button_down.connect(func(): held_directions[key]=dir; _refresh_touch_vector())
+	b.button_up.connect(func(): held_directions.erase(key); _refresh_touch_vector())
+	b.mouse_exited.connect(func(): if not Input.is_mouse_button_pressed(MOUSE_BUTTON_LEFT): held_directions.erase(key); _refresh_touch_vector())
+
+func _refresh_touch_vector():
+	touch_vec=Vector2.ZERO
+	for direction in held_directions.values():
+		touch_vec+=direction
+	if touch_vec.length()>1.0: touch_vec=touch_vec.normalized()
 
 func _fire():
 	if is_instance_valid(player) and not paused and not game_over:
