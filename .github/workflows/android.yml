@@ -47,6 +47,10 @@ jobs:
         run: test -s ci/tankfrontier.debug.keystore
       - name: Validate and import 3D project
         run: godot --headless --editor --path . --quit
+      - name: Validate all imported tank models and turret rigs
+        run: godot --headless --path . --script ci/vehicle_smoke.gd
+      - name: Validate tracked drive physics
+        run: godot --headless --path . --script ci/drive_smoke.gd
       - name: Install software OpenGL test driver
         run: sudo apt-get install -y xvfb libgl1-mesa-dri
       - name: Runtime smoke test (real OpenGL 3D arena and HUD)
