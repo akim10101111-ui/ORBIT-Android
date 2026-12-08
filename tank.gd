@@ -147,7 +147,7 @@ func _fire() -> void:
 
 func take_hit(amount: int, penetration: int, shell_direction: Vector3, incoming_ammo: int = 0) -> bool:
 	if dead:
-		return
+		return false
 	var source_direction := -shell_direction.normalized()
 	var local_source := global_transform.basis.inverse() * source_direction
 	var armor_value := 0.0
