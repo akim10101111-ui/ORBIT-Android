@@ -1174,7 +1174,12 @@ func _refresh_garage() -> void:
 	armor_upgrade_button.disabled = armor_level >= 5
 	gun_upgrade_button.disabled = gun_level >= 5
 	for i in range(tank_choice_buttons.size()):
-		var state := "   ✓" if i == selected_tank else ("   ОТКРЫТЬ • %d XP" % [0, 1200, 2800][i] if not unlocked_tanks[i] else "")
+		var state := ""
+		if i == selected_tank:
+			state = "   ✓"
+		elif not unlocked_tanks[i]:
+			var research_cost := [0, 1200, 2800][i]
+			state = "   ОТКРЫТЬ • %d XP" % research_cost
 		tank_choice_buttons[i].text = ["T-34-85  /  VI", "ИС-2  /  VII", "КВ-2  /  VI"][i] + state
 		tank_choice_buttons[i].disabled = not unlocked_tanks[i]
 
@@ -1194,7 +1199,7 @@ func _buy_upgrade(kind: String) -> void:
 		return
 	var cost := 500 + level * 350
 	if credits < cost:
-		garage_info.text = "NOT ENOUGH CREDITS  •  DESTROY MORE ENEMY TANKS"
+		garage_info.text = "НЕДОСТАТОЧНО КРЕДИТОВ  •  УНИЧТОЖАЙТЕ ТАНКИ ПРОТИВНИКА"
 		return
 	credits -= cost
 	match kind:
