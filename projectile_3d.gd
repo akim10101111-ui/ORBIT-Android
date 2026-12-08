@@ -7,7 +7,7 @@ var damage := 80
 var penetration := 150
 var ammo_type := 0
 var speed := 54.0
-var gravity := 1.8
+var shell_gravity := 1.8
 var shell_velocity := Vector3.ZERO
 var life := 3.5
 var projectile_color := Color("#f4cd7b")
@@ -65,7 +65,7 @@ func _physics_process(delta: float) -> void:
 	if spent:
 		return
 	var from := global_position
-	shell_velocity.y -= gravity * delta
+	shell_velocity.y -= shell_gravity * delta
 	direction = shell_velocity.normalized()
 	var to := from + shell_velocity * delta
 	# Ray step prevents high-speed AP/APCR shells tunnelling through tanks between frames.
