@@ -32,6 +32,11 @@ var gun_damage_timer := 0.0
 var running_wheels: Array[Node3D] = []
 var capture_goal := Vector3.ZERO
 var has_capture_goal := false
+var left_track_speed := 0.0
+var right_track_speed := 0.0
+var hull_yaw_velocity := 0.0
+var engine_load := 0.0
+var suspension_phase := 0.0
 
 func _ready() -> void:
 	max_hp = maxi(max_hp, hp)
@@ -74,13 +79,23 @@ func _physics_process(delta: float) -> void:
 		input_value = move_input if move_input.length() > 0.05 else keyboard
 		var throttle := -input_value.y
 		var steering := input_value.x
-		# Tracked steering reverses when backing up; neutral steering pivots the hull.
-		var steering_sign := -1.0 if throttle < -0.08 else 1.0
-		var turn_rate := 1.35 * (0.28 + absf(throttle) * 0.72)
-		if absf(steering) > 0.025:
-			rotation.y += steering * steering_sign * turn_rate * delta
+		var damage_factor := 0.58 if track_damage_timer > 0.0 else 1.0
+		# Differential steering: each track has its own target speed. Counter-rotating
+		# tracks allow a heavy tank to pivot in place; reverse steering is natural.
+		var left_target := throttle * move_speed * (1.0 - steering * 0.72) * damage_factor
+		var right_target := throttle * move_speed * (1.0 + steering * 0.72) * damage_factor
+		if absf(throttle) < 0.035 and absf(steering) > 0.08:
+			left_target = -steering * move_speed * 0.42 * damage_factor
+			right_target = steering * move_speed * 0.42 * damage_factor
+		var track_accel := move_speed * (1.9 if absf(throttle) < 0.04 else 2.45)
+		left_track_speed = move_toward(left_track_speed, left_target, track_accel * delta)
+		right_track_speed = move_toward(right_track_speed, right_target, track_accel * delta)
+		desired_speed = (left_track_speed + right_track_speed) * 0.5
+		var differential := (right_track_speed - left_track_speed) / 2.75
+		hull_yaw_velocity = move_toward(hull_yaw_velocity, differential * 0.72, delta * 2.2)
+		rotation.y += hull_yaw_velocity * delta
+		engine_load = move_toward(engine_load, maxf(absf(left_target), absf(right_target)) / maxf(move_speed, 0.1), delta * 1.8)
 		desired_direction = -global_transform.basis.z
-		desired_speed = throttle * move_speed * (0.58 if track_damage_timer > 0.0 else 1.0)
 	else:
 		var destination := Vector3.ZERO
 		var has_destination := false
@@ -127,7 +142,7 @@ func _physics_process(delta: float) -> void:
 	var right := global_transform.basis.x
 	var longitudinal_speed := velocity.dot(forward)
 	var lateral_speed := velocity.dot(right)
-	var acceleration := move_speed * (3.2 if player_controlled else 2.6)
+	var acceleration := move_speed * (2.1 if player_controlled else 2.6)
 	var target_longitudinal := desired_speed
 	if not player_controlled and desired_direction.length() > 0.1:
 		target_longitudinal = desired_speed
@@ -355,9 +370,14 @@ func _apply_vehicle_materials(root: Node) -> void:
 			var material := StandardMaterial3D.new()
 			if source_material is StandardMaterial3D:
 				material = (source_material as StandardMaterial3D).duplicate() as StandardMaterial3D
-			material.albedo_color = part_color
-			material.roughness = 0.86 if "track" in part_name or "wheel" in part_name else 0.72
-			material.metallic = 0.12 if "track" in part_name or "wheel" in part_name else 0.18
+			# Preserve authored albedo, normal and roughness maps from the imported tank.
+			if material.albedo_texture == null:
+				material.albedo_color = part_color
+			else:
+				material.albedo_color = Color("#dce0d4") if team == 0 else Color("#e0c9bd")
+			if material.albedo_texture == null:
+				material.roughness = 0.9 if "track" in part_name or "wheel" in part_name else 0.76
+				material.metallic = 0.28 if "track" in part_name or "wheel" in part_name else 0.16
 			mesh_instance.set_surface_override_material(surface, material)
 
 func _build_fallback_vehicle() -> void:
