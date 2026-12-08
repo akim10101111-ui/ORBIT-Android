@@ -10,7 +10,7 @@ jobs:
     env:
       ANDROID_HOME: /usr/local/lib/android/sdk
       ANDROID_SDK_ROOT: /usr/local/lib/android/sdk
-      GODOT_ANDROID_KEYSTORE_DEBUG_PATH: build/debug.keystore
+      GODOT_ANDROID_KEYSTORE_DEBUG_PATH: ci/tankfrontier.debug.keystore
       GODOT_ANDROID_KEYSTORE_DEBUG_USER: androiddebugkey
       GODOT_ANDROID_KEYSTORE_DEBUG_PASSWORD: android
     steps:
@@ -41,10 +41,8 @@ jobs:
           export/android/android_sdk_path = "$ANDROID_SDK_ROOT"
           export/android/java_sdk_path = "$JAVA_HOME"
           EOF
-      - name: Create temporary Android debug signing key
-        run: |
-          mkdir -p build
-          keytool -genkeypair -v -keystore build/debug.keystore -storepass android -alias androiddebugkey -keypass android -keyalg RSA -keysize 2048 -validity 10000 -dname "CN=Android Debug,O=Android,C=US"
+      - name: Verify persistent debug signing key
+        run: test -s ci/tankfrontier.debug.keystore
       - name: Validate and import 3D project
         run: godot --headless --editor --path . --quit
       - name: Install software OpenGL test driver
