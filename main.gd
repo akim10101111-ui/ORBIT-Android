@@ -49,6 +49,7 @@ var visible_contacts_cache: Array[Tank] = []
 var engine_level := 0
 var armor_level := 0
 var gun_level := 0
+var mission_claimed := false
 var ui_root: Control
 var battle_ui: Control
 var garage_screen: ColorRect
@@ -757,6 +758,11 @@ func _on_enemy_destroyed(tank: Tank) -> void:
 	kills += 1
 	credits += 120
 	experience += 50
+	if kills >= 3 and not mission_claimed:
+		mission_claimed = true
+		credits += 600
+		experience += 250
+		print("MISSION COMPLETE: +600 credits, +250 XP")
 	_save_profile()
 	if enemies.is_empty() and not game_over:
 		_finish_battle(true)
@@ -808,6 +814,7 @@ func _load_profile() -> void:
 	engine_level = clampi(int(config.get_value("upgrades", "engine", 0)), 0, 5)
 	armor_level = clampi(int(config.get_value("upgrades", "armor", 0)), 0, 5)
 	gun_level = clampi(int(config.get_value("upgrades", "gun", 0)), 0, 5)
+	mission_claimed = bool(config.get_value("profile", "mission_claimed", false))
 
 func _save_profile() -> void:
 	var config := ConfigFile.new()
@@ -815,6 +822,7 @@ func _save_profile() -> void:
 	config.set_value("profile", "experience", experience)
 	config.set_value("profile", "selected_tank", selected_tank)
 	config.set_value("profile", "selected_map", selected_map)
+	config.set_value("profile", "mission_claimed", mission_claimed)
 	config.set_value("upgrades", "engine", engine_level)
 	config.set_value("upgrades", "armor", armor_level)
 	config.set_value("upgrades", "gun", gun_level)
@@ -1034,7 +1042,7 @@ func _show_garage_section(section: int) -> void:
 	)
 	match section:
 		1:
-			var mission := _label("ЕЖЕДНЕВНАЯ ЗАДАЧА\nУничтожь 3 вражеских танка за один бой.\nНаграда: 600 кредитов и 250 опыта.\n\nБОЕВОЙ ПРИКАЗ\nПобеда в режиме 7 на 7 принесёт дополнительные кредиты.", 17, "#d5dfd1")
+			var mission_status := "ВЫПОЛНЕНО  •  НАГРАДА ПОЛУЧЕНА" if mission_claimed else "ПРОГРЕСС ТЕКУЩЕГО БОЯ: %d / 3" % mini(kills, 3)\n\t\t\tvar mission := _label("БОЕВОЕ ЗАДАНИЕ\nУничтожь 3 вражеских танка за один бой.\nНаграда: 600 кредитов и 250 опыта.\n\n%s\n\nПобеда в режиме 7 на 7 приносит дополнительные награды." % mission_status, 17, "#d5dfd1")
 			mission.position = Vector2(38, 104)
 			mission.size = Vector2(670, 190)
 			mission.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
@@ -1398,7 +1406,7 @@ func _make_hud() -> void:
 	radar_control.position = Vector2(940, 92)
 	radar_control.size = Vector2(190, 145)
 	battle_ui.add_child(radar_control)
-	var hint := _label("LEFT STICK  •  DRIVE       RIGHT SIDE  •  AIM / ELEVATION", 11, "#d4d0bd")
+	var hint := _label("ЛЕВЫЙ СТИК  •  ДВИЖЕНИЕ       СПРАВА  •  НАВЕДЕНИЕ", 11, "#d4d0bd")
 	hint.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
 	hint.position = Vector2(780, 674)
 	hint.size = Vector2(280, 22)
@@ -1447,7 +1455,7 @@ func _select_ammo(kind: int) -> void:
 	_refresh_ammo_buttons()
 
 func _refresh_ammo_buttons() -> void:
-	var names := ["AP", "APCR", "HE"]
+	var names := ["ББ", "ПБ", "ОФ"]
 	for i in range(ammo_buttons.size()):
 		ammo_buttons[i].text = names[i] + ("  ✓" if i == selected_ammo else "")
 
