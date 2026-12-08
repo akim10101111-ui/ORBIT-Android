@@ -49,6 +49,7 @@ var garage_info: Label
 var engine_upgrade_button: Button
 var armor_upgrade_button: Button
 var gun_upgrade_button: Button
+var garage_section_overlay: ColorRect
 
 func _ready() -> void:
 	process_mode = Node.PROCESS_MODE_ALWAYS
@@ -68,6 +69,8 @@ func _ready() -> void:
 	get_tree().paused = true
 
 func _process(delta: float) -> void:
+	if in_garage and is_instance_valid(player) and not game_over:
+		player.rotation.y += delta * 0.12
 	if game_over:
 		return
 	if not paused:
@@ -604,7 +607,7 @@ func _make_garage() -> void:
 	for i in range(nav_items.size()):
 		var nav_button := _button(nav, nav_items[i], Vector2(12, 54 + i * 68), Vector2(144, 52), "#34423e" if i == 0 else "#263336")
 		nav_button.add_theme_font_size_override("font_size", 13)
-		nav_button.disabled = i != 0
+		nav_button.pressed.connect(_show_garage_section.bind(i))
 
 	var info_panel := _panel(garage_screen, Vector2(920, 94), Vector2(342, 540), "#172225", "#89917d")
 	var heading := _label("SELECTED VEHICLE", 12, "#c7b184")
@@ -654,6 +657,79 @@ func _make_garage() -> void:
 	destroyer_button.add_theme_font_size_override("font_size", 12)
 	destroyer_button.pressed.connect(func(): _select_tank(2))
 	_refresh_garage()
+
+func _show_garage_section(section: int) -> void:
+	if is_instance_valid(garage_section_overlay):
+		garage_section_overlay.queue_free()
+		garage_section_overlay = null
+	if section == 0:
+		return
+	garage_section_overlay = ColorRect.new()
+	garage_section_overlay.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	garage_section_overlay.color = Color(0.008, 0.015, 0.018, 0.86)
+	garage_section_overlay.mouse_filter = Control.MOUSE_FILTER_STOP
+	garage_screen.add_child(garage_section_overlay)
+	var panel := _panel(garage_section_overlay, Vector2(260, 100), Vector2(760, 520), "#182326", "#9a987d")
+	var titles := ["ГАРАЖ", "БОЕВЫЕ ЗАДАЧИ", "АНГАР ТЕХНИКИ", "ИССЛЕДОВАНИЕ ТАНКОВ", "АРСЕНАЛ"]
+	var title := _label(titles[clampi(section, 0, 4)], 24, "#f1ead8")
+	title.position = Vector2(28, 22)
+	title.size = Vector2(680, 42)
+	panel.add_child(title)
+	var close := _button(panel, "✕", Vector2(690, 18), Vector2(44, 42), "#3c4842")
+	close.pressed.connect(func():
+		garage_section_overlay.queue_free()
+		garage_section_overlay = null
+	)
+	match section:
+		1:
+			var mission := _label("ЕЖЕДНЕВНАЯ ЗАДАЧА\nУничтожь 3 вражеских танка за один бой.\nНаграда: 600 кредитов и 250 опыта.\n\nБОЕВОЙ ПРИКАЗ\nПобеда в режиме 7 на 7 принесёт дополнительные кредиты.", 17, "#d5dfd1")
+			mission.position = Vector2(38, 104)
+			mission.size = Vector2(670, 190)
+			mission.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+			panel.add_child(mission)
+			var start := _button(panel, "НАЧАТЬ БОЙ", Vector2(38, 340), Vector2(300, 64), "#b9df59")
+			start.add_theme_color_override("font_color", Color("#20291c"))
+			start.pressed.connect(func():
+				garage_section_overlay.queue_free()
+				garage_section_overlay = null
+				_start_battle()
+			)
+		2:
+			var list := _label("КОЛЛЕКЦИЯ МАШИН\n\nT-34-85  •  СРЕДНИЙ ТАНК\nМанёвренность, быстрый перезаряд и поддержка флангов.\n\nИС-2  •  ТЯЖЁЛЫЙ ТАНК\nКрепкая лобовая броня и высокий разовый урон.\n\nКВ-2  •  ШТУРМОВОЙ ТАНК\nМощный фугасный снаряд, медленная перезарядка.", 15, "#d5dfd1")
+			list.position = Vector2(38, 90)
+			list.size = Vector2(670, 230)
+			list.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+			panel.add_child(list)
+			for i in range(3):
+				var names := ["T-34-85  •  ВЫБРАТЬ", "ИС-2  •  ВЫБРАТЬ", "КВ-2  •  ВЫБРАТЬ"]
+				var pick := _button(panel, names[i], Vector2(38 + i * 225, 360), Vector2(210, 62), ["#455b47", "#6e5940", "#4b5c62"][i])
+				pick.add_theme_font_size_override("font_size", 12)
+				pick.pressed.connect(func(kind: int = i):
+					_select_tank(kind)
+					garage_section_overlay.queue_free()
+					garage_section_overlay = null
+			)
+		3:
+			var tree := _label("ЛИНИЯ СОВЕТСКОЙ ТЕХНИКИ\n\nT-34-85  ──▶  ИС-2  ──▶  КВ-2\n\nИсследование открывает новые машины и роли в бою. Сейчас доступны три базовые машины; развитие характеристик выполняется через улучшения в гараже.\n\nОПЫТ: %d XP" % experience, 17, "#d5dfd1")
+			tree.position = Vector2(38, 112)
+			tree.size = Vector2(670, 250)
+			tree.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+			panel.add_child(tree)
+			var upgrade := _button(panel, "ПЕРЕЙТИ К УЛУЧШЕНИЯМ", Vector2(38, 370), Vector2(330, 62), "#455b47")
+			upgrade.pressed.connect(func():
+				garage_section_overlay.queue_free()
+				garage_section_overlay = null
+			)
+		4:
+			var ammo := _label("БРОНЕБОЙНЫЙ (AP)\nСтандартный снаряд: сбалансированное пробитие и урон.\n\nПОДКАЛИБЕРНЫЙ (APCR)\nПовышенное пробитие и скорость, немного меньше урон.\n\nФУГАСНЫЙ (HE)\nВысокий потенциальный урон, эффективен против слабой брони.", 16, "#d5dfd1")
+			ammo.position = Vector2(38, 112)
+			ammo.size = Vector2(670, 240)
+			ammo.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+			panel.add_child(ammo)
+	var footer := _label("TANK FRONTIER  •  COMMAND CENTER", 10, "#9aa99e")
+	footer.position = Vector2(38, 472)
+	footer.size = Vector2(400, 20)
+	panel.add_child(footer)
 
 func _refresh_garage() -> void:
 	if not is_instance_valid(garage_wallet):
