@@ -26,6 +26,8 @@ var gun_rest_rotation := Vector3.ZERO
 var hit_flash := 0.0
 var armor_multiplier := 1.0
 var ammo_type := 0
+var capture_goal := Vector3.ZERO
+var has_capture_goal := false
 
 func _ready() -> void:
 	max_hp = maxi(max_hp, hp)
@@ -80,7 +82,14 @@ func _physics_process(delta: float) -> void:
 		var distance := offset.length()
 		var toward := offset.normalized()
 		aim_direction = toward
-		if distance > 29.0:
+		if has_capture_goal:
+			var objective_offset := capture_goal - global_position
+			objective_offset.y = 0.0
+			if objective_offset.length() > 9.0:
+				desired = objective_offset.normalized() * move_speed
+			else:
+				desired = Vector3.ZERO
+		elif distance > 29.0:
 			desired = toward * move_speed
 		elif distance < 15.0:
 			desired = -toward * move_speed * 0.42
