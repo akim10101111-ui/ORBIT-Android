@@ -739,6 +739,7 @@ func _terrain_material(map_index: int) -> ShaderMaterial:
 		shader_material.set_shader_parameter("ground_roughness", roughness_texture)
 		shader_material.set_shader_parameter("ground_ao", ao_texture)
 		shader_material.set_shader_parameter("use_pbr_textures", true)
+		print("PBR_TERRAIN_ACTIVE: ", surface_id)
 	return shader_material
 
 func _load_terrain_texture(surface_id: String, map_name: String) -> Texture2D:
