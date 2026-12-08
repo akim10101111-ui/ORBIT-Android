@@ -145,7 +145,7 @@ func _fire() -> void:
 	tween.tween_property(flash, "light_energy", 0.0, 0.12)
 	tween.tween_callback(flash.queue_free)
 
-func take_hit(amount: int, penetration: int, shell_direction: Vector3, incoming_ammo: int = 0) -> void:
+func take_hit(amount: int, penetration: int, shell_direction: Vector3, incoming_ammo: int = 0) -> bool:
 	if dead:
 		return
 	var source_direction := -shell_direction.normalized()
@@ -162,6 +162,10 @@ func take_hit(amount: int, penetration: int, shell_direction: Vector3, incoming_
 		armor_value = 82.0
 		facing_component = absf(local_source.x)
 	var effective_armor := armor_value * armor_multiplier / maxf(0.48, facing_component)
+	# A steeply angled plate or insufficient penetration causes a true ricochet.
+	if incoming_ammo != 2 and penetration < effective_armor * 0.72:
+		hit_flash = 0.12
+		return false
 	var final_damage := amount
 	if incoming_ammo == 2:
 		if penetration < effective_armor:
@@ -178,6 +182,7 @@ func take_hit(amount: int, penetration: int, shell_direction: Vector3, incoming_
 		dead = true
 		destroyed.emit(self)
 		queue_free()
+	return true
 
 func take_damage(amount: int) -> void:
 	take_hit(amount, 999, Vector3(0, 0, 1), 0)
