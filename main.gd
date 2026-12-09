@@ -150,12 +150,12 @@ func fire_column(col:int):
     grid[landing][col]=current_value
     shots+=1
     var group := _neighbors(landing,col,current_value)
-    if group.size()>=2:
-        var merged := current_value*(group.size()+1)
+    if group.size()>=1:
+        var merged := current_value*2
         for q in group: grid[q.y][q.x]=0
         grid[landing][col]=merged
-        score+=merged*group.size()
-        toast="MERGE x%d  +%d"%(group.size()+1,merged*group.size())
+        score+=merged*(group.size()+1)
+        toast="MERGE x%d  +%d"%(group.size()+2,merged*(group.size()+1))
         if merged>=16:
             for yy in range(maxi(0,landing-1),mini(R,landing+2)):
                 for xx in range(maxi(0,col-1),mini(C,col+2)):
