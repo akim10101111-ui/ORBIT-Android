@@ -14,3 +14,5 @@ Push to `opex-mobile-redesign` or run the **OPEX Android APK** workflow manually
 ## Important
 
 The APK packages the OPEX client UI. Real authentication, balances, deposits, withdrawals and trading require a separately deployed and correctly configured OPEX backend. No live trading backend or credentials are included in this repository.
+
+CI retry: AJV v8 and matching keywords are installed before web compilation.
