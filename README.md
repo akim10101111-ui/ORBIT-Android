@@ -9,7 +9,7 @@ Android packaging and mobile UI refinement for the upstream OPEX React mobile cl
 
 ## Build
 
-Push to `opex-mobile-redesign` or run the **OPEX Android APK** workflow manually. CI installs Android API 35/build tools and publishes the installable APK as the `OPEX-Android-APK` artifact.
+Push to `opex-mobile-redesign` or run the **OPEX Android APK** workflow manually. CI installs the required Android platform and build tools and publishes the installable APK as the `OPEX-Android-APK` artifact.
 
 ## Important
 
