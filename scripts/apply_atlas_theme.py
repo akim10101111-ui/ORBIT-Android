@@ -49,7 +49,7 @@ if home_fragment.exists():
     for item in imports:
         if item not in source:
             source = source.replace("import androidx.compose.ui.platform.ViewCompositionStrategy", "import androidx.compose.ui.platform.ViewCompositionStrategy\n" + item, 1)
-    anchor = re.search(r"        super\\.onViewCreated\\(view, savedInstanceState\\)\\r?\\n", source)
+    anchor_start = source.find("        super.onViewCreated(view, savedInstanceState)")
     block = """        // ATLAS custom discovery homepage. Existing GeckoView browsing, tabs and menus remain intact.
         binding.homeAppBar.isVisible = false
         binding.sessionControlRecyclerView.isVisible = false
@@ -73,9 +73,10 @@ if home_fragment.exists():
         )
 """
     if "Atlas custom discovery homepage" not in source:
-        if anchor is None:
+        if anchor_start < 0:
             raise SystemExit("Could not locate HomeFragment onViewCreated insertion point")
-        source = source[:anchor.end()] + block + source[anchor.end():]
+        anchor_end = source.find("\\n", anchor_start) + 1
+        source = source[:anchor_end] + block + source[anchor_end:]
     home_fragment.write_text(source, encoding="utf-8")
 
 atlas_screen = root / "fenix/app/src/main/java/org/mozilla/fenix/home/AtlasHomeScreen.kt"
