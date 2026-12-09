@@ -1,0 +1,1 @@
+Android export requires ETC2/ASTC texture import. This is enabled in project.godot for Linux headless CI.
