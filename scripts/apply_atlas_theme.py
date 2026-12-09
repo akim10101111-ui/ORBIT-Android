@@ -73,9 +73,9 @@ if home_fragment.exists():
         )
 """
     if "Atlas custom discovery homepage" not in source:
-        if anchor not in source:
+        if anchor is None:
             raise SystemExit("Could not locate HomeFragment onViewCreated insertion point")
-        source = source.replace(anchor, anchor + block, 1)
+        source = source[:anchor.end()] + block + source[anchor.end():]
     home_fragment.write_text(source, encoding="utf-8")
 
 atlas_screen = root / "fenix/app/src/main/java/org/mozilla/fenix/home/AtlasHomeScreen.kt"
