@@ -19,8 +19,13 @@ jobs:
       - uses: android-actions/setup-android@v3
         with:
           packages: "platform-tools"
-      - name: Install Android platform and build tools
-        run: sdkmanager "platforms;android-34" "build-tools;34.0.0"
+      - name: Accept Android SDK licenses and install build packages
+        shell: bash
+        run: |
+          yes | sdkmanager --licenses >/tmp/android-licenses.log || true
+          sdkmanager --install "platform-tools" "platforms;android-34" "build-tools;34.0.0"
+          test -d "$ANDROID_SDK_ROOT/platforms/android-34"
+          test -x "$ANDROID_SDK_ROOT/build-tools/34.0.0/aapt"
       - name: Install Godot 4.3 and Android export templates
         uses: chickensoft-games/setup-godot@v2
         with:
@@ -50,13 +55,19 @@ jobs:
             echo "Godot runtime validation failed."
             exit 1
           fi
-      - name: Create Android debug signing key
+      - name: Create and verify Android debug signing key
         run: |
           mkdir -p "$HOME/.android"
           keytool -genkeypair -v -keystore "$HOME/.android/debug.keystore" -storepass android -alias androiddebugkey -keypass android -keyalg RSA -keysize 2048 -validity 10000 -dname "CN=Android Debug,O=Android,C=US"
+          keytool -list -keystore "$HOME/.android/debug.keystore" -storepass android -alias androiddebugkey
       - name: Export installable Android APK
+        env:
+          GODOT_ANDROID_KEYSTORE_DEBUG_PATH: /home/runner/.android/debug.keystore
+          GODOT_ANDROID_KEYSTORE_DEBUG_USER: androiddebugkey
+          GODOT_ANDROID_KEYSTORE_DEBUG_PASSWORD: android
         run: |
           mkdir -p build
+          test -f "$GODOT_ANDROID_KEYSTORE_DEBUG_PATH"
           godot --headless --verbose --path . --export-debug "Android" build/MergeBlast.apk 2>&1 | tee /tmp/godot-export.log
           if grep -E "Cannot export project|Project export .* failed|ERROR:" /tmp/godot-export.log; then
             echo "Android export reported an error."
