@@ -120,7 +120,7 @@ func _panel(rect: Rect2, color: Color, radius: float) -> void:
     draw_circle(rect.position + Vector2(r, rect.size.y - r), r, color)
     draw_circle(rect.position + rect.size - Vector2(r, r), r, color)
 
-func _text(value: String, pos: Vector2, font_size: int, color: Color, width: float, alignment: HorizontalAlignment = HORIZONTAL_ALIGNMENT_LEFT) -> void:
+func _text(value: String, pos: Vector2, font_size: int, color: Color, width: float, alignment: int = HORIZONTAL_ALIGNMENT_LEFT) -> void:
     draw_string(ThemeDB.fallback_font, pos, value, alignment, width, font_size, color)
 
 func _button(rect: Rect2, label: String, active: bool) -> void:
