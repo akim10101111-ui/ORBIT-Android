@@ -1,18 +1,21 @@
-# OPEX Android
+# ATLAS — Firefox-based Android search browser
 
-Android packaging and mobile UI refinement for the upstream OPEX React mobile client.
+This branch is the ATLAS Android browser workstream. It builds from Mozilla's archived
+Firefox for Android (Fenix) source and applies an initial ATLAS near-black visual palette.
+The existing OPEX branch is intentionally untouched.
 
-- Upstream source: https://github.com/opexdev/mobile-app (MIT)
-- The upstream client is included as the `opex` Git submodule.
-- Visual refinement is applied from `patches/mobile-polish.css` during CI; upstream source remains an independently tracked submodule.
-- GitHub Actions builds an installable debug APK and publishes it as the `OPEX-Android-APK` artifact.
+## Source and license
+- Upstream: https://github.com/mozilla-mobile/firefox-android
+- Upstream is archived; Firefox Android development moved to Mozilla Central.
+- Firefox Android is distributed under MPL-2.0. Preserve upstream notices and comply
+  with MPL-2.0 when modifying or distributing covered source files.
 
 ## Build
+Push to `atlas-firefox` or run the workflow manually from GitHub Actions.
+The workflow checks out the upstream source, applies the ATLAS palette, builds
+`:fenix:assembleDebug`, and uploads `ATLAS-Android-APK`.
 
-Push to `opex-mobile-redesign` or run the **OPEX Android APK** workflow manually. CI installs the required Android platform and build tools and publishes the installable APK as the `OPEX-Android-APK` artifact.
-
-## Important
-
-The APK packages the OPEX client UI. Real authentication, balances, deposits, withdrawals and trading require a separately deployed and correctly configured OPEX backend. No live trading backend or credentials are included in this repository.
-
-CI retry: AJV v8 and matching keywords are installed before web compilation.
+## Current scope
+This is the first build pipeline and visual foundation, not a finished recreation of the
+COSMOS reference. The full home-screen composition, custom controls, animated floating
+visuals, search-provider integration, and detailed browser surfaces remain follow-up work.

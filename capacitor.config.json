@@ -1,8 +1,0 @@
-{
-  "appId": "dev.opex.exchange",
-  "appName": "OPEX",
-  "webDir": "opex/build",
-  "server": {
-    "androidScheme": "https"
-  }
-}
