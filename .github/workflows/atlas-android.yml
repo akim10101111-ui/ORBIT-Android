@@ -41,9 +41,9 @@ jobs:
               exit 0
             fi
             if [ "${attempt}" -lt 3 ]; then
-              echo "Build failed; clearing failed Nimbus binary cache and retrying..."
-              rm -rf build/bin/nimbus
-              sleep 15
+              delay=$((attempt * 45))
+              echo "Dependency repository may be rate-limiting requests (HTTP 429); waiting ${delay}s before retry..."
+              sleep "${delay}"
             fi
           done
           exit 1
