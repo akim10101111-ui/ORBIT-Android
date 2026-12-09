@@ -23,8 +23,8 @@ palette = {
     "fx_mobile_text_color_accent": "#EDEDED",
 }
 for name, value in palette.items():
-    pattern = rf'(<color\\s+name="{re.escape(name)}"[^>]*>).*?(</color>)'
-    text, count = re.subn(pattern, rf'\\g<1>{value}\\g<2>', text, count=1, flags=re.S)
+    pattern = rf'(<color\s+name="{re.escape(name)}"[^>]*>).*?(</color>)'
+    text, count = re.subn(pattern, rf'\g<1>{value}\g<2>', text, count=1, flags=re.S)
     if count == 0:
         print(f"NOTICE: palette token not found: {name}")
 colors.write_text(text, encoding="utf-8")
