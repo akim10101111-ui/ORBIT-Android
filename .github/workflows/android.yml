@@ -43,6 +43,15 @@ jobs:
           CI: "false"
           GENERATE_SOURCEMAP: "false"
         run: npm run build
+      - name: Generate OPEX runtime configuration
+        working-directory: opex
+        env:
+          REACT_APP_API_BASE_URL: ${{ secrets.OPEX_API_BASE_URL }}
+          REACT_APP_CLIENT_ID: ${{ secrets.OPEX_CLIENT_ID }}
+          REACT_APP_LOGIN_CLIENT_ID: ${{ secrets.OPEX_LOGIN_CLIENT_ID }}
+          REACT_APP_CLIENT_SECRET: ${{ secrets.OPEX_CLIENT_SECRET }}
+        run: |
+          node -e 'const fs=require("fs"); const env={REACT_APP_ENV:"mobile",REACT_APP_TITLE:"OPEX",REACT_APP_DESCRIPTION_CONTENT:"OPEX mobile client",REACT_APP_API_BASE_URL:process.env.REACT_APP_API_BASE_URL||"",REACT_APP_LOGIN_CLIENT_ID:process.env.REACT_APP_LOGIN_CLIENT_ID||process.env.REACT_APP_CLIENT_ID||"",REACT_APP_CLIENT_ID:process.env.REACT_APP_CLIENT_ID||"",REACT_APP_CLIENT_SECRET:process.env.REACT_APP_CLIENT_SECRET||"",REACT_APP_PRELOAD_LANG:"en",REACT_APP_LANGS_SUPPORT:"en",REACT_APP_DEFAULT_THEME:"dark",REACT_APP_SYSTEM_EMAIL_ADDRESS:"",REACT_APP_REFERENCE_FIAT_CURRENCY:"USD",REACT_APP_CALENDAR_TYPE:"gregorian",REACT_APP_BROWSER_URL:""}; fs.writeFileSync("build/env.js", "window.env = "+JSON.stringify(env)+";\\n");'
       - name: Generate Android project
         run: npx cap add android
       - name: Sync web assets
