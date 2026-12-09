@@ -37,9 +37,19 @@ jobs:
           export/android/java_sdk_path = "$JAVA_HOME"
           EOF
       - name: Validate project
+        shell: bash
         run: |
-          godot --headless --editor --path . --quit
-          godot --headless --path . --quit-after 3
+          set -o pipefail
+          godot --headless --editor --path . --quit 2>&1 | tee /tmp/godot-editor.log
+          if grep -E "SCRIPT ERROR|Parse Error|Failed to load script" /tmp/godot-editor.log; then
+            echo "Godot project validation failed."
+            exit 1
+          fi
+          godot --headless --path . --quit-after 3 2>&1 | tee /tmp/godot-runtime.log
+          if grep -E "SCRIPT ERROR|Parse Error|Failed to load script" /tmp/godot-runtime.log; then
+            echo "Godot runtime validation failed."
+            exit 1
+          fi
       - name: Export installable Android APK
         run: |
           mkdir -p build
