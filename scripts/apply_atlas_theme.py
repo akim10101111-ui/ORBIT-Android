@@ -145,10 +145,10 @@ fun AtlasHomeScreen(onSearch: () -> Unit, onTabs: () -> Unit, onMenu: () -> Unit
                     RoundedCornerShape(180.dp),
                 ).blur(28.dp),
         )
-        FloatingArtwork(Modifier.align(Alignment.TopStart).offset(26.dp, 125.dp + drift).rotate(-13f), "FORM", Color(0xFFB36B43), Color(0xFF302C45), onSearch)
-        FloatingArtwork(Modifier.align(Alignment.TopEnd).offset((-22).dp, 175.dp - drift).rotate(12f), "OBJECT", Color(0xFF76504B), Color(0xFF283A42), onSearch)
-        FloatingArtwork(Modifier.align(Alignment.BottomStart).offset(20.dp, (-118).dp - drift).rotate(9f), "STUDIO", Color(0xFF455B69), Color(0xFFB58B62), onSearch)
-        FloatingArtwork(Modifier.align(Alignment.BottomEnd).offset((-18).dp, (-145).dp + drift).rotate(-11f), "VISUAL", Color(0xFFB17A52), Color(0xFF493C50), onSearch)
+        FloatingArtwork(Modifier.align(Alignment.TopStart).offset(26.dp, 125.dp + drift.dp).rotate(-13f), "FORM", Color(0xFFB36B43), Color(0xFF302C45), onSearch)
+        FloatingArtwork(Modifier.align(Alignment.TopEnd).offset((-22).dp, 175.dp - drift.dp).rotate(12f), "OBJECT", Color(0xFF76504B), Color(0xFF283A42), onSearch)
+        FloatingArtwork(Modifier.align(Alignment.BottomStart).offset(20.dp, (-118).dp - drift.dp).rotate(9f), "STUDIO", Color(0xFF455B69), Color(0xFFB58B62), onSearch)
+        FloatingArtwork(Modifier.align(Alignment.BottomEnd).offset((-18).dp, (-145).dp + drift.dp).rotate(-11f), "VISUAL", Color(0xFFB17A52), Color(0xFF493C50), onSearch)
 
         Column(Modifier.fillMaxSize().padding(horizontal = 22.dp, vertical = 18.dp)) {
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.Center) {
