@@ -75,7 +75,7 @@ if home_fragment.exists():
     if "Atlas custom discovery homepage" not in source:
         if anchor_start < 0:
             raise SystemExit("Could not locate HomeFragment onViewCreated insertion point")
-        anchor_end = source.find("\\n", anchor_start) + 1
+        anchor_end = source.find("\n", anchor_start) + 1
         source = source[:anchor_end] + block + source[anchor_end:]
     home_fragment.write_text(source, encoding="utf-8")
 
