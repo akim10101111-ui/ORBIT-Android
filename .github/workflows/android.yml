@@ -35,6 +35,8 @@ jobs:
       - name: Repair incompatible AJV dependency tree
         working-directory: opex
         run: npm install --legacy-peer-deps --no-save ajv@^8 ajv-keywords@^5
+      - name: Fix blank screen in Android WebView entry point
+        run: node scripts/fix-mobile-entry.mjs
       - name: Apply visual refinements
         run: node scripts/apply-mobile-polish.mjs
       - name: Build OPEX web client
