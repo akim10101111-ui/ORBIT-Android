@@ -1,45 +1,22 @@
-name: Build Tank Frontier 3D Android APK
+name: Build Merge Blast Android APK
 on:
   workflow_dispatch:
-  pull_request:
-    branches: [main]
   push:
     branches: [main]
 jobs:
-  export:
+  build:
     runs-on: ubuntu-24.04
-    timeout-minutes: 40
+    timeout-minutes: 30
     env:
       ANDROID_HOME: /usr/local/lib/android/sdk
       ANDROID_SDK_ROOT: /usr/local/lib/android/sdk
-      GODOT_ANDROID_KEYSTORE_DEBUG_PATH: ci/tankfrontier.debug.keystore
-      GODOT_ANDROID_KEYSTORE_DEBUG_USER: tankfrontierdebug
-      GODOT_ANDROID_KEYSTORE_DEBUG_PASSWORD: android
     steps:
       - uses: actions/checkout@v4
-      - name: Fetch licensed battlefield environment assets
-        run: bash scripts/fetch_game_assets.sh
-      - uses: actions/cache@v4
-        id: terrain-pbr-cache
-        with:
-          path: assets/terrain_pbr_library.zip
-          key: polyhaven-ground-pbr-2k-18-v1
-      - name: Fetch and verify 18 high-resolution PBR terrain sets
-        if: steps.terrain-pbr-cache.outputs.cache-hit != 'true'
-        run: bash scripts/fetch_terrain_pbr.sh
-      - name: Enforce full terrain content package
-        run: |
-          test -s assets/terrain_pbr_library.zip
-          size=$(stat -c%s assets/terrain_pbr_library.zip)
-          echo "PBR terrain library: $size bytes"
-          test "$size" -gt 350000000
-      - name: Set up Java 17
-        uses: actions/setup-java@v4
+      - uses: actions/setup-java@v4
         with:
           distribution: temurin
           java-version: '17'
-      - name: Install Android command-line tools
-        uses: android-actions/setup-android@v3
+      - uses: android-actions/setup-android@v3
         with:
           packages: "platform-tools"
       - name: Install Android platform and build tools
@@ -59,36 +36,20 @@ jobs:
           export/android/android_sdk_path = "$ANDROID_SDK_ROOT"
           export/android/java_sdk_path = "$JAVA_HOME"
           EOF
-      - name: Verify persistent debug signing key
-        run: test -s ci/tankfrontier.debug.keystore
-      - name: Validate and import 3D project
-        run: godot --headless --editor --path . --quit
-      - name: Install software OpenGL test driver
-        run: sudo apt-get install -y xvfb libgl1-mesa-dri
-      - name: Validate all imported tank models and turret rigs
-        run: xvfb-run -a env LIBGL_ALWAYS_SOFTWARE=1 godot --path . --rendering-method gl_compatibility --audio-driver Dummy --script ci/vehicle_smoke.gd
-      - name: Validate tracked drive physics
-        run: xvfb-run -a env LIBGL_ALWAYS_SOFTWARE=1 godot --path . --rendering-method gl_compatibility --audio-driver Dummy --script ci/drive_smoke.gd
-      - name: Runtime smoke test (real OpenGL 3D arena and HUD)
+      - name: Validate project
         run: |
-          mkdir -p build
-          set -o pipefail
-          xvfb-run -a env LIBGL_ALWAYS_SOFTWARE=1 godot --path . --rendering-method gl_compatibility --audio-driver Dummy --quit-after 120 2>&1 | tee build/smoke.log
-          if grep -E "SCRIPT ERROR|Parse Error" build/smoke.log; then exit 1; fi
-          grep -q "PBR_TERRAIN_ACTIVE" build/smoke.log
+          godot --headless --editor --path . --quit
+          godot --headless --path . --quit-after 3
       - name: Export installable Android APK
         run: |
-          set -o pipefail
-          godot --headless --verbose --path . --export-debug "Android" build/TankFrontier.apk 2>&1 | tee build/export.log
-          test -s build/TankFrontier.apk
-          apk_size=$(stat -c%s build/TankFrontier.apk)
-          echo "Installable APK size: $apk_size bytes"
-          test "$apk_size" -ge 400000000
-          file build/TankFrontier.apk
+          mkdir -p build
+          godot --headless --verbose --path . --export-debug "Android" build/MergeBlast.apk
+          test -s build/MergeBlast.apk
+          file build/MergeBlast.apk
       - name: Upload APK
         uses: actions/upload-artifact@v4
         with:
-          name: TankFrontier-3D-Android
-          path: build/TankFrontier.apk
+          name: MergeBlast-Android
+          path: build/MergeBlast.apk
           if-no-files-found: error
           retention-days: 14

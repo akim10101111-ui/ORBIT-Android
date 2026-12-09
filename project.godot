@@ -1,22 +1,16 @@
 config_version=5
-
 [application]
-config/name="Tank Frontier"
-config/icon="res://icon.svg"
+config/name="Merge Blast"
+config/description="Offline number merge arcade puzzle"
 run/main_scene="res://Main.tscn"
 config/features=PackedStringArray("4.3", "GL Compatibility")
-config/description="Third-person 3D armored combat game for Android"
-
 [display]
-window/size/viewport_width=1280
-window/size/viewport_height=720
+window/size/viewport_width=720
+window/size/viewport_height=1280
 window/stretch/mode="canvas_items"
 window/stretch/aspect="expand"
 window/handheld/orientation=1
-
 [rendering]
 renderer/rendering_method="gl_compatibility"
 renderer/rendering_method.mobile="gl_compatibility"
-textures/vram_compression/import_etc2_astc=true
-textures/default_filters/use_nearest_mipmap_filter=false
-environment/defaults/default_clear_color=Color(0.18, 0.22, 0.2, 1)
+environment/defaults/default_clear_color=Color(0.055, 0.13, 0.25, 1)
