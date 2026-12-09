@@ -1,0 +1,3 @@
+[submodule "opex"]
+	path = opex
+	url = https://github.com/opexdev/mobile-app.git

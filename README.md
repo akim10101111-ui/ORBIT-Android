@@ -1,11 +1,12 @@
-# Merge Blast
+# OPEX Android
 
-Offline portrait Android puzzle. Tap a column to shoot a numbered block upward, merge matching neighboring numbers, trigger blast bonuses and beat your best score.
+Android packaging and mobile UI refinement for the upstream OPEX React mobile client.
 
-- 7 x 9 grid and one-tap column shooting.
-- Values 2, 4 and 8 with adjacent matching merges.
-- Larger merges trigger area-clear blast bonuses.
-- Score, best score, shot count, next block, pause and restart.
-- Offline play; best score stored locally.
+- Upstream source: https://github.com/opexdev/mobile-app (MIT)
+- The upstream client is included as the `opex` Git submodule.
+- Visual refinement is applied from `patches/mobile-polish.css` during CI; upstream source remains an independently tracked submodule.
+- GitHub Actions builds an installable debug APK and publishes it as the `OPEX-Android-APK` artifact.
 
-GitHub Actions validates with Godot 4.3 and exports a debug-signed ARM64 APK as MergeBlast-Android. This replaces the former Tank Frontier game in this repository; tank-specific assets and scripts are removed.
+## Important
+
+The APK packages the OPEX client UI. Real authentication, balances, deposits, withdrawals and trading require a separately deployed and correctly configured OPEX backend. No live trading backend or credentials are included in this repository.

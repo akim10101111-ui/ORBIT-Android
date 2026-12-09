@@ -1,1 +1,0 @@
-Merge Blast Android build trigger. The game source is in main.gd.

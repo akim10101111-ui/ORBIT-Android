@@ -1,84 +1,54 @@
-name: Build Merge Blast Android APK
+name: OPEX Android APK
 on:
-  workflow_dispatch:
   push:
-    branches: [main]
+    branches: [main, opex-mobile-redesign]
+  workflow_dispatch:
+permissions:
+  contents: read
 jobs:
   build:
-    runs-on: ubuntu-24.04
-    timeout-minutes: 30
-    env:
-      ANDROID_HOME: /usr/local/lib/android/sdk
-      ANDROID_SDK_ROOT: /usr/local/lib/android/sdk
+    runs-on: ubuntu-latest
+    timeout-minutes: 35
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-java@v4
+      - name: Checkout OPEX wrapper and source
+        uses: actions/checkout@v4
+        with:
+          submodules: recursive
+      - name: Set up Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: 18
+      - name: Set up Java
+        uses: actions/setup-java@v4
         with:
           distribution: temurin
-          java-version: '17'
-      - uses: android-actions/setup-android@v3
-        with:
-          packages: "platform-tools"
-      - name: Accept Android SDK licenses and install build packages
-        shell: bash
-        run: |
-          yes | sdkmanager --licenses >/tmp/android-licenses.log || true
-          sdkmanager --install "platform-tools" "platforms;android-34" "build-tools;34.0.0"
-          test -d "$ANDROID_SDK_ROOT/platforms/android-34"
-          test -x "$ANDROID_SDK_ROOT/build-tools/34.0.0/aapt"
-      - name: Install Godot 4.3 and Android export templates
-        uses: chickensoft-games/setup-godot@v2
-        with:
-          version: 4.3.0
-          use-dotnet: false
-          include-templates: true
-      - name: Configure Godot Android paths
-        run: |
-          mkdir -p "$HOME/.config/godot"
-          cat > "$HOME/.config/godot/editor_settings-4.tres" <<EOF
-          [gd_resource type="EditorSettings" format=3]
-          [resource]
-          export/android/android_sdk_path = "$ANDROID_SDK_ROOT"
-          export/android/java_sdk_path = "$JAVA_HOME"
-          EOF
-      - name: Validate project
-        shell: bash
-        run: |
-          set -o pipefail
-          godot --headless --editor --path . --quit 2>&1 | tee /tmp/godot-editor.log
-          if grep -E "SCRIPT ERROR|Parse Error|Failed to load script" /tmp/godot-editor.log; then
-            echo "Godot project validation failed."
-            exit 1
-          fi
-          godot --headless --path . --quit-after 3 2>&1 | tee /tmp/godot-runtime.log
-          if grep -E "SCRIPT ERROR|Parse Error|Failed to load script" /tmp/godot-runtime.log; then
-            echo "Godot runtime validation failed."
-            exit 1
-          fi
-      - name: Create and verify Android debug signing key
-        run: |
-          mkdir -p "$HOME/.android"
-          keytool -genkeypair -v -keystore "$HOME/.android/debug.keystore" -storepass android -alias androiddebugkey -keypass android -keyalg RSA -keysize 2048 -validity 10000 -dname "CN=Android Debug,O=Android,C=US"
-          keytool -list -keystore "$HOME/.android/debug.keystore" -storepass android -alias androiddebugkey
-      - name: Export installable Android APK
+          java-version: 17
+      - name: Set up Android SDK
+        uses: android-actions/setup-android@v3
+      - name: Install Android wrapper dependencies
+        run: npm install
+      - name: Install OPEX web dependencies
+        working-directory: opex
+        run: npm install --legacy-peer-deps
+      - name: Apply visual refinements
+        run: node scripts/apply-mobile-polish.mjs
+      - name: Build OPEX web client
+        working-directory: opex
         env:
-          GODOT_ANDROID_KEYSTORE_DEBUG_PATH: /home/runner/.android/debug.keystore
-          GODOT_ANDROID_KEYSTORE_DEBUG_USER: androiddebugkey
-          GODOT_ANDROID_KEYSTORE_DEBUG_PASSWORD: android
-        run: |
-          mkdir -p build
-          test -f "$GODOT_ANDROID_KEYSTORE_DEBUG_PATH"
-          godot --headless --verbose --path . --export-debug "Android" build/MergeBlast.apk 2>&1 | tee /tmp/godot-export.log
-          if grep -E "Cannot export project|Project export .* failed|ERROR:" /tmp/godot-export.log; then
-            echo "Android export reported an error."
-            exit 1
-          fi
-          test -s build/MergeBlast.apk
-          file build/MergeBlast.apk
+          CI: "false"
+          GENERATE_SOURCEMAP: "false"
+        run: npm run build
+      - name: Generate Android project
+        run: npx cap add android
+      - name: Sync web assets
+        run: npx cap sync android
+      - name: Build installable debug APK
+        working-directory: android
+        run: chmod +x gradlew && ./gradlew --no-daemon assembleDebug
       - name: Upload APK
         uses: actions/upload-artifact@v4
         with:
-          name: MergeBlast-Android
-          path: build/MergeBlast.apk
+          name: OPEX-Android-APK
+          path: android/app/build/outputs/apk/debug/app-debug.apk
           if-no-files-found: error
           retention-days: 14
