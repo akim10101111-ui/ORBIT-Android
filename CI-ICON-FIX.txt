@@ -1,0 +1,1 @@
+Project icon now explicitly points to icon.svg.
