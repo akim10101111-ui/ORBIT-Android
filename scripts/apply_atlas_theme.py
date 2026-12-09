@@ -49,7 +49,7 @@ if home_fragment.exists():
     for item in imports:
         if item not in source:
             source = source.replace("import androidx.compose.ui.platform.ViewCompositionStrategy", "import androidx.compose.ui.platform.ViewCompositionStrategy\n" + item, 1)
-    anchor = "        super.onViewCreated(view, savedInstanceState)\n"
+    anchor = re.search(r"        super\\.onViewCreated\\(view, savedInstanceState\\)\\r?\\n", source)
     block = """        // ATLAS custom discovery homepage. Existing GeckoView browsing, tabs and menus remain intact.
         binding.homeAppBar.isVisible = false
         binding.sessionControlRecyclerView.isVisible = false
