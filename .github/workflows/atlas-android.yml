@@ -35,7 +35,18 @@ jobs:
           GRADLE_OPTS: -Xmx5g -Dorg.gradle.daemon=false
         run: |
           chmod +x ./gradlew
-          ./gradlew --no-daemon --stacktrace :app:assembleDebug
+          for attempt in 1 2 3; do
+            echo "Gradle build attempt ${attempt}/3"
+            if ./gradlew --no-daemon --stacktrace :app:assembleDebug; then
+              exit 0
+            fi
+            if [ "${attempt}" -lt 3 ]; then
+              echo "Build failed; clearing failed Nimbus binary cache and retrying..."
+              rm -rf build/bin/nimbus
+              sleep 15
+            fi
+          done
+          exit 1
       - name: Upload APK
         uses: actions/upload-artifact@v4
         with:
