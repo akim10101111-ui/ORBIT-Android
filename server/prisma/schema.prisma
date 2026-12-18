@@ -7,16 +7,68 @@ datasource db {
   url      = env("DATABASE_URL")
 }
 
-enum UserRole { USER MODERATOR ADMIN }
-enum UserStatus { ACTIVE SUSPENDED DELETED }
-enum TaskStatus { OPEN ASSIGNED SUBMITTED COMPLETED CANCELLED }
-enum ApplicationStatus { PENDING ACCEPTED REJECTED WITHDRAWN }
-enum ProjectStatus { OPEN IN_PROGRESS REVIEW COMPLETED CANCELLED }
-enum ContractStatus { ACTIVE SUBMITTED APPROVED DISPUTED CANCELLED }
-enum LedgerType { DEPOSIT WITHDRAWAL ESCROW_HOLD ESCROW_RELEASE REFUND FEE ADJUSTMENT }
-enum LedgerStatus { PENDING POSTED FAILED REVERSED }
-enum ConversationType { DIRECT PROJECT_SUPPORT }
-enum ReportStatus { OPEN REVIEWING RESOLVED DISMISSED }
+enum UserRole {
+  USER
+  MODERATOR
+  ADMIN
+}
+enum UserStatus {
+  ACTIVE
+  SUSPENDED
+  DELETED
+}
+enum TaskStatus {
+  OPEN
+  ASSIGNED
+  SUBMITTED
+  COMPLETED
+  CANCELLED
+}
+enum ApplicationStatus {
+  PENDING
+  ACCEPTED
+  REJECTED
+  WITHDRAWN
+}
+enum ProjectStatus {
+  OPEN
+  IN_PROGRESS
+  REVIEW
+  COMPLETED
+  CANCELLED
+}
+enum ContractStatus {
+  ACTIVE
+  SUBMITTED
+  APPROVED
+  DISPUTED
+  CANCELLED
+}
+enum LedgerType {
+  DEPOSIT
+  WITHDRAWAL
+  ESCROW_HOLD
+  ESCROW_RELEASE
+  REFUND
+  FEE
+  ADJUSTMENT
+}
+enum LedgerStatus {
+  PENDING
+  POSTED
+  FAILED
+  REVERSED
+}
+enum ConversationType {
+  DIRECT
+  PROJECT_SUPPORT
+}
+enum ReportStatus {
+  OPEN
+  REVIEWING
+  RESOLVED
+  DISMISSED
+}
 
 model User {
   id              String       @id @default(cuid())
