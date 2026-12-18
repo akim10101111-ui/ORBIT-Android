@@ -63,6 +63,7 @@
     },
     async listTasks() { return request("/v1/tasks"); },
     async listProjects() { return request("/v1/projects"); },
+    async createTask(payload) { return request("/v1/tasks", { method: "POST", body: payload }); },
     async applyTask(taskId, message = "") { return request("/v1/tasks/" + encodeURIComponent(taskId) + "/applications", { method: "POST", body: { message } }); },
     async propose(projectId, amount, message) { return request("/v1/projects/" + encodeURIComponent(projectId) + "/proposals", { method: "POST", body: { amount, message } }); },
     async createProject(payload) { return request("/v1/projects", { method: "POST", body: payload }); },
