@@ -13,13 +13,16 @@ const env = z.object({
   DATABASE_URL: z.string().min(1),
   JWT_SECRET: z.string().min(32),
   PORT: z.coerce.number().default(8080),
-  CORS_ORIGIN: z.string().default("*"),
+  CORS_ORIGIN: z.string().default("http://localhost:5173"),
   NODE_ENV: z.enum(["development", "test", "production"]).default("development")
 }).parse(process.env);
+if (env.NODE_ENV === "production" && env.CORS_ORIGIN.trim() === "*") {
+  throw new Error("CORS_ORIGIN must be an explicit allowlist in production");
+}
 
 const app = Fastify({ logger: true, trustProxy: env.NODE_ENV === "production", bodyLimit: 1024 * 1024 });
 await app.register(helmet, { contentSecurityPolicy: false });
-await app.register(cors, { origin: env.CORS_ORIGIN === "*" ? true : env.CORS_ORIGIN.split(",").map(x => x.trim()), credentials: true });
+await app.register(cors, { origin: env.CORS_ORIGIN.split(",").map(x => x.trim()).filter(Boolean), credentials: true });
 await app.register(rateLimit, { max: 120, timeWindow: "1 minute" });
 await app.register(jwt, { secret: env.JWT_SECRET, sign: { expiresIn: "30m" } });
 
