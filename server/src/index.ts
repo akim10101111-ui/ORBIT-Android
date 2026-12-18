@@ -68,20 +68,8 @@ app.get("/v1/tasks", async req => {
 });
 app.post("/v1/tasks", auth, async (req, reply) => {
   const input = z.object({ title: z.string().trim().min(5).max(100), description: z.string().trim().min(20).max(5000), category: z.string().min(2).max(40), reward: money, estimatedMinutes: z.number().int().min(1).max(10080).optional(), requirements: z.string().max(3000).optional() }).parse(req.body);
-  try {
-    const task = await prisma.$transaction(async tx => {
-      const wallet = await tx.wallet.findUnique({ where: { userId: req.user.id } });
-      if (!wallet || Number(wallet.balance) < input.reward) throw new Error("INSUFFICIENT_FUNDS");
-      await tx.wallet.update({ where: { id: wallet.id }, data: { balance: { decrement: input.reward }, heldBalance: { increment: input.reward } } });
-      const created = await tx.task.create({ data: { ...input, ownerId: req.user.id }, include: { owner: { select: safeUser } } });
-      await tx.walletEntry.create({ data: { walletId: wallet.id, type: "ESCROW_HOLD", amount: input.reward, description: "Резерв под мини-задание", referenceId: created.id } });
-      return created;
-    }, { isolationLevel: "Serializable" });
-    return reply.code(201).send({ task });
-  } catch (e: any) {
-    if (e.message === "INSUFFICIENT_FUNDS") return fail(reply, 409, "INSUFFICIENT_FUNDS");
-    throw e;
-  }
+  const task = await prisma.task.create({ data: { ...input, ownerId: req.user.id }, include: { owner: { select: safeUser } } });
+  return reply.code(201).send({ task });
 });
 app.post("/v1/tasks/:taskId/applications", auth, async (req, reply) => {
   const taskId = id.parse((req.params as any).taskId);
@@ -93,50 +81,6 @@ app.post("/v1/tasks/:taskId/applications", auth, async (req, reply) => {
     const application = await prisma.taskApplication.create({ data: { taskId, userId: req.user.id, message: input.message } });
     return reply.code(201).send({ application });
   } catch (e: any) { if (e.code === "P2002") return fail(reply, 409, "ALREADY_APPLIED"); throw e; }
-});
-
-// Task escrow lifecycle: the customer funds the task before it is published.
-app.post("/v1/task-applications/:applicationId/accept", auth, async (req, reply) => {
-  const applicationId = id.parse((req.params as any).applicationId);
-  try {
-    const application = await prisma.$transaction(async tx => {
-      const current = await tx.taskApplication.findUnique({ where: { id: applicationId }, include: { task: true } });
-      if (!current || current.task.ownerId !== req.user.id || current.task.status !== "OPEN" || current.status !== "PENDING") throw new Error("NOT_AVAILABLE");
-      const accepted = await tx.taskApplication.update({ where: { id: applicationId }, data: { status: "ACCEPTED" } });
-      await tx.taskApplication.updateMany({ where: { taskId: current.taskId, id: { not: applicationId }, status: "PENDING" }, data: { status: "REJECTED" } });
-      await tx.task.update({ where: { id: current.taskId }, data: { status: "ASSIGNED" } });
-      return accepted;
-    }, { isolationLevel: "Serializable" });
-    return { application };
-  } catch { return fail(reply, 409, "APPLICATION_NOT_AVAILABLE"); }
-});
-app.post("/v1/task-applications/:applicationId/submit", auth, async (req, reply) => {
-  const applicationId = id.parse((req.params as any).applicationId);
-  const input = z.object({ proofUrl: z.string().url().max(2048), note: z.string().max(2000).default("") }).parse(req.body);
-  const current = await prisma.taskApplication.findUnique({ where: { id: applicationId }, include: { task: true } });
-  if (!current || current.userId !== req.user.id || current.status !== "ACCEPTED" || current.task.status !== "ASSIGNED") return fail(reply, 404, "APPLICATION_NOT_AVAILABLE");
-  const application = await prisma.taskApplication.update({ where: { id: applicationId }, data: { status: "SUBMITTED", submittedAt: new Date(), proofUrl } });
-  return { application, note: input.note };
-});
-app.post("/v1/task-applications/:applicationId/approve", auth, async (req, reply) => {
-  const applicationId = id.parse((req.params as any).applicationId);
-  try {
-    const result = await prisma.$transaction(async tx => {
-      const application = await tx.taskApplication.findUnique({ where: { id: applicationId }, include: { task: true } });
-      if (!application || application.task.ownerId !== req.user.id || application.status !== "SUBMITTED") throw new Error("NOT_APPROVABLE");
-      const clientWallet = await tx.wallet.findUnique({ where: { userId: req.user.id } });
-      const workerWallet = await tx.wallet.findUnique({ where: { userId: application.userId } });
-      const reward = application.task.reward;
-      if (!clientWallet || !workerWallet || Number(clientWallet.heldBalance) < Number(reward)) throw new Error("ESCROW_INCONSISTENT");
-      await tx.wallet.update({ where: { id: clientWallet.id }, data: { heldBalance: { decrement: reward } } });
-      await tx.wallet.update({ where: { id: workerWallet.id }, data: { balance: { increment: reward } } });
-      await tx.walletEntry.create({ data: { walletId: workerWallet.id, type: "ESCROW_RELEASE", amount: reward, description: "Оплата выполненного мини-задания", referenceId: application.taskId } });
-      await tx.task.update({ where: { id: application.taskId }, data: { status: "COMPLETED" } });
-      const updated = await tx.taskApplication.update({ where: { id: applicationId }, data: { status: "ACCEPTED" } });
-      return updated;
-    }, { isolationLevel: "Serializable" });
-    return { application: result, status: "PAID" };
-  } catch { return fail(reply, 409, "SUBMISSION_NOT_APPROVABLE"); }
 });
 
 app.get("/v1/projects", async req => {
