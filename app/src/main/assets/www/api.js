@@ -63,6 +63,11 @@
     },
     async listTasks() { return request("/v1/tasks"); },
     async listProjects() { return request("/v1/projects"); },
+    async applyTask(taskId, message = "") { return request("/v1/tasks/" + encodeURIComponent(taskId) + "/applications", { method: "POST", body: { message } }); },
+    async propose(projectId, amount, message) { return request("/v1/projects/" + encodeURIComponent(projectId) + "/proposals", { method: "POST", body: { amount, message } }); },
+    async createProject(payload) { return request("/v1/projects", { method: "POST", body: payload }); },
+    async getWallet() { return request("/v1/wallet"); },
+    async requestWithdrawal(payload) { return request("/v1/wallet/withdrawals", { method: "POST", body: payload }); },
     logout() {
       localStorage.removeItem(TOKEN_KEY);
       localStorage.removeItem(USER_KEY);
