@@ -1,8 +1,9 @@
-.gradle/
-**/build/
-local.properties
+.DS_Store
 .idea/
-*.iml
-
-# Never commit the Android upload signing key
-taskora-signing.jks
+.gradle/
+local.properties
+android/.gradle/
+android/**/build/
+android/local.properties
+android/app/google-services.json
+android/stoatbuild.properties
