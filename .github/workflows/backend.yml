@@ -25,8 +25,6 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: 22
-          cache: npm
-          cache-dependency-path: server/package-lock.json
       - run: npm install
       - name: Generate Prisma Client
         run: set -o pipefail; npm run db:generate 2>&1 | tee prisma-generate.log
