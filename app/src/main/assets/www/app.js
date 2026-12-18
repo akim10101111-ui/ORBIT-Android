@@ -1,54 +1,89 @@
 
-const $=s=>document.querySelector(s),$$=s=>[...document.querySelectorAll(s)];const tasks=[{id:1,title:'Проверить карточки товаров',desc:'Сверить названия и характеристики 12 товаров',price:180,time:'15–20 мин',cat:'data',kind:'Онлайн',icon:'▦'},{id:2,title:'Оценить дизайн мобильного экрана',desc:'Выбрать лучший вариант интерфейса и объяснить почему',price:250,time:'10 мин',cat:'design',kind:'Дизайн',icon:'✳'},{id:3,title:'Сделать 5 фото витрин',desc:'Нужны свежие фотографии магазинов в центре города',price:450,time:'30 мин',cat:'local',kind:'На месте',icon:'⌖'},{id:4,title:'Расшифровать короткое аудио',desc:'Перевести запись на русском языке в текст',price:320,time:'20 мин',cat:'online',kind:'Онлайн',icon:'♫'},{id:5,title:'Проверить работу ссылки',desc:'Открыть страницу на телефоне и отметить ошибки',price:90,time:'5 мин',cat:'online',kind:'Онлайн',icon:'↗'},{id:6,title:'Подобрать 10 референсов',desc:'Найти примеры оформления для кофейни',price:500,time:'25 мин',cat:'design',kind:'Дизайн',icon:'◈'}];const projects=[{id:11,title:'Дизайн лендинга для кофейни',desc:'Нужен современный одностраничный сайт. Есть логотип и тексты.',price:12000,cat:'design',tags:['Figma','Landing'],client:'Coffee Lab',time:'3–5 дней',responses:8},{id:12,title:'Сверстать адаптивную страницу',desc:'HTML/CSS, аккуратная мобильная версия, без сложной анимации.',price:8500,cat:'dev',tags:['HTML','CSS'],client:'North Studio',time:'2–3 дня',responses:5},{id:13,title:'Написать описания 20 товаров',desc:'Короткие и понятные описания для интернет-магазина.',price:4000,cat:'text',tags:['Копирайтинг','Русский'],client:'Market Place',time:'2 дня',responses:12},{id:14,title:'Нарисовать набор иконок',desc:'12 простых иконок в едином минималистичном стиле.',price:6500,cat:'design',tags:['Иллюстрация','SVG'],client:'Bright Apps',time:'4 дня',responses:3},{id:15,title:'Собрать таблицу поставщиков',desc:'Найти контакты и заполнить таблицу по шаблону.',price:3000,cat:'other',tags:['Поиск','Excel'],client:'Retail Team',time:'1–2 дня',responses:16}];let s=JSON.parse(localStorage.getItem('taskora'))||{balance:0,total:0,done:[],responses:[],tx:[],newProjects:[],name:'Ливиу'};let remoteTasks=null,remoteProjects=null;
-const allTasks=()=>remoteTasks||[...tasks];
-const allProjects=()=>remoteProjects||[...projects,...s.newProjects];
+const $=s=>document.querySelector(s),$$=s=>[...document.querySelectorAll(s)];let remoteTasks=[],remoteProjects=[],remoteStats=null;
+const allTasks=()=>remoteTasks;
+const allProjects=()=>remoteProjects;
 const mapTask=t=>({id:t.id,title:t.title,desc:t.description,price:Number(t.reward),time:t.estimatedMinutes?(t.estimatedMinutes+' мин'):'Без срока',cat:t.category,kind:t.category,icon:'◦',remote:true});
-const mapProject=p=>({id:p.id,title:p.title,desc:p.description,price:Number(p.budgetMax),budgetMin:Number(p.budgetMin),budgetMax:Number(p.budgetMax),cat:p.category,tags:[],client:p.owner?.displayName||'Заказчик',time:p.deadline?new Date(p.deadline).toLocaleDateString('ru-RU'):'Без срока',responses:p._count?.proposals||0,remote:true});const money=n=>n.toLocaleString('ru-RU')+' ₽';function save(){localStorage.setItem('taskora',JSON.stringify(s));wallet();profile()}function toast(t){let x=$('#toast');x.textContent=t;x.classList.add('show');setTimeout(()=>x.classList.remove('show'),2200)}function go(p){$$('.page').forEach(x=>x.classList.toggle('active',x.id===p));$$('.nav').forEach(x=>x.classList.toggle('active',x.dataset.page===p));window.scrollTo(0,0);if(p==='tasks')renderTasks();if(p==='freelance')renderProjects()}$$('.nav').forEach(b=>b.onclick=()=>go(b.dataset.page));$$('[data-go]').forEach(b=>b.onclick=()=>go(b.dataset.go));$('#quickProfile').onclick=()=>go('profile');function taskHTML(t){return '<article class="item"><span class="ico">'+t.icon+'</span><div class="info"><b>'+t.title+'</b><small>'+t.desc+'</small><div class="meta"><span class="tag">◷ '+t.time+'</span><span class="tag">'+t.kind+'</span></div></div><div class="side"><strong class="price">'+money(t.price)+'</strong><button class="mini" data-take="'+t.id+'">Взять</button></div></article>'}function renderHome(){$('#homeTasks').innerHTML=allTasks().slice(0,3).map(taskHTML).join('')||'<div class="empty">Пока нет открытых заданий.</div>';$('[data-take]').forEach(b=>b.onclick=()=>take(b.dataset.take))}let taskFilter='all';function renderTasks(){let a=allTasks().filter(t=>taskFilter==='all'||t.cat===taskFilter),sort=$('#sortTasks').value;if(sort==='price')a.sort((x,y)=>y.price-x.price);if(sort==='quick')a.sort((x,y)=>parseInt(x.time)-parseInt(y.time));$('#taskCount').textContent=a.length+' доступных заданий';$('#taskList').innerHTML=a.map(taskHTML).join('')||'<div class="empty">В этой категории пока нет заданий.</div>';$$('[data-take]').forEach(b=>b.onclick=()=>take(b.dataset.take))}$$('[data-filter]').forEach(b=>b.onclick=()=>{taskFilter=b.dataset.filter;$$('[data-filter]').forEach(x=>x.classList.toggle('active',x===b));renderTasks()});$('#sortTasks').onchange=renderTasks;function modal(h){$('#modal').innerHTML=h;$('#modalbg').classList.add('show');$$('[data-close]').forEach(b=>b.onclick=close)}function close(){$('#modalbg').classList.remove('show')}$('#modalbg').onclick=e=>{if(e.target.id==='modalbg')close()};function take(id){
+const mapProject=p=>({id:p.id,title:p.title,desc:p.description,price:Number(p.budgetMax),budgetMin:Number(p.budgetMin),budgetMax:Number(p.budgetMax),cat:p.category,tags:[],client:p.owner?.displayName||'Заказчик',time:p.deadline?new Date(p.deadline).toLocaleDateString('ru-RU'):'Без срока',responses:p._count?.proposals||0,remote:true});const money=n=>n.toLocaleString('ru-RU')+' ₽';function refreshProfile(){profile();wallet()}function toast(t){let x=$('#toast');x.textContent=t;x.classList.add('show');setTimeout(()=>x.classList.remove('show'),2200)}function go(p){$('.page').forEach(x=>x.classList.toggle('active',x.id===p));$('.nav').forEach(x=>x.classList.toggle('active',x.dataset.page===p));$('.top-link[data-page]').forEach(x=>x.classList.toggle('active',x.dataset.page===p));window.scrollTo(0,0);if(p==='tasks')renderTasks();if(p==='freelance')renderProjects();if(p==='wallet')wallet();if(p==='profile')profile()}$('.nav').forEach(b=>b.onclick=()=>go(b.dataset.page));$('.top-link[data-page]').forEach(b=>b.onclick=()=>go(b.dataset.page));$$('[data-go]').forEach(b=>b.onclick=()=>go(b.dataset.go));$('#quickProfile').onclick=()=>go('profile');function taskHTML(t){return '<article class="item"><span class="ico">'+escapeHtml(t.icon||"◦")+'</span><div class="info"><b>'+escapeHtml(t.title)+'</b><small>'+escapeHtml(t.desc)+'</small><div class="meta"><span class="tag">◷ '+escapeHtml(t.time)+'</span><span class="tag">'+escapeHtml(t.kind)+'</span></div></div><div class="side"><strong class="price">'+money(t.price)+'</strong><button class="mini" data-take="'+escapeHtml(t.id)+'">Откликнуться</button></div></article>'}
+function renderHome(){const items=allTasks();$("#homeTasks").innerHTML=items.slice(0,3).map(taskHTML).join("")||'<div class="empty"><b>Пока нет открытых заданий</b>'+(TaskoraAPI.getBase()?"Новые задания появятся здесь после публикации.":"Подключи API, чтобы загружать настоящие задания.")+'</div>';$$("[data-take]").forEach(b=>b.onclick=()=>take(b.dataset.take));renderStats()}
+let taskFilter='all';function renderTasks(){let a=allTasks().filter(t=>taskFilter==='all'||t.cat===taskFilter),sort=$('#sortTasks').value;if(sort==='price')a.sort((x,y)=>y.price-x.price);if(sort==='quick')a.sort((x,y)=>parseInt(x.time)-parseInt(y.time));$('#taskCount').textContent=a.length+' доступных заданий';$('#taskList').innerHTML=a.map(taskHTML).join('')||'<div class="empty">В этой категории пока нет заданий.</div>';$$('[data-take]').forEach(b=>b.onclick=()=>take(b.dataset.take))}$$('[data-filter]').forEach(b=>b.onclick=()=>{taskFilter=b.dataset.filter;$$('[data-filter]').forEach(x=>x.classList.toggle('active',x===b));renderTasks()});$('#sortTasks').onchange=renderTasks;function modal(h){$('#modal').innerHTML=h;$('#modalbg').classList.add('show');$$('[data-close]').forEach(b=>b.onclick=close)}function close(){$('#modalbg').classList.remove('show')}$('#modalbg').onclick=e=>{if(e.target.id==='modalbg')close()};function take(id){
  let t=allTasks().find(x=>String(x.id)===String(id));
  if(!t){toast('Задание больше недоступно');return}
- if(s.done.some(x=>String(x)===String(id))){toast('Задание уже добавлено');return}
- modal('<h3>Взять задание?</h3><p><b>'+t.title+'</b><br>'+t.desc+'<br><br>Вознаграждение: <b>'+money(t.price)+'</b>. После выполнения результат можно отправить на проверку.</p><div class="modal-actions"><button class="btn light" data-close>Отмена</button><button class="btn dark" id="confirm">Взять задание</button></div>');
+ if(!TaskoraAPI.getToken()){toast('Войди в аккаунт, чтобы откликнуться');return}
+ modal('<h3>Отклик на задание</h3><p><b>'+escapeHtml(t.title)+'</b><br>'+escapeHtml(t.desc)+'<br><br>Вознаграждение: <b>'+money(t.price)+'</b>. Заказчик увидит отклик в кабинете.<div class="modal-actions"><button class="btn light" data-close>Отмена</button><button class="btn dark" id="confirm">Отправить отклик</button></div>');
  $('#confirm').onclick=async()=>{
   try{
-   if(t.remote){await TaskoraAPI.applyTask(id);toast('Отклик отправлен на сервер')}
-   else{s.done.push(id);save();toast('Добавлено в «Мои задания»')}
+   if(!t.remote)throw new Error('Задание недоступно');await TaskoraAPI.applyTask(id);toast('Отклик отправлен')
+   
    close();
   }catch(err){toast(err.message)}
  };
 }let pFilter='all';function renderProjects(){
  let a=allProjects().filter(p=>pFilter==='all'||p.cat===pFilter);
  $('#projectCount').textContent=a.length+' открытых проектов';
- $('#projectList').innerHTML=a.map(p=>'<article class="item"><span class="ico">↗</span><div class="info"><b>'+p.title+'</b><small>'+p.client+' · '+p.time+'</small><small>'+p.desc+'</small><div class="meta">'+(p.tags||[]).map(t=>'<span class="tag">'+t+'</span>').join('')+'</div></div><div class="side"><strong class="price">'+money(p.price)+'</strong><small style="font-size:9px;color:#87928a">'+p.responses+' откликов</small><button class="mini" data-res="'+p.id+'">Откликнуться</button></div></article>').join('')||'<div class="empty">Пока нет проектов в этой категории.</div>';
+ $('#projectList').innerHTML=a.map(p=>'<article class="item"><span class="ico">↗</span><div class="info"><b>'+escapeHtml(p.title)+'</b><small>'+escapeHtml(p.client)+' · '+escapeHtml(p.time)+'</small><small>'+escapeHtml(p.desc)+'</small><div class="meta">'+(p.tags||[]).map(t=>'<span class="tag">'+escapeHtml(t)+'</span>').join('')+'</div></div><div class="side"><strong class="price">'+money(p.price)+'</strong><small style="font-size:9px;color:#87928a">'+Number(p.responses||0)+' откликов</small><button class="mini" data-res="'+escapeHtml(p.id)+'">Откликнуться</button></div></article>').join('')||'<div class="empty"><b>Пока нет открытых проектов</b>'+(TaskoraAPI.getBase()?'Новые проекты появятся здесь после публикации.':'Подключи API, чтобы загружать настоящие проекты.')+'</div>';
  $$('[data-res]').forEach(b=>b.onclick=()=>respond(b.dataset.res));
 }$$('[data-pfilter]').forEach(b=>b.onclick=()=>{pFilter=b.dataset.pfilter;$$('[data-pfilter]').forEach(x=>x.classList.toggle('active',x===b));renderProjects()});function respond(id){
- let p=allProjects().find(x=>String(x.id)===String(id));
+ const p=allProjects().find(x=>String(x.id)===String(id));
  if(!p){toast('Проект больше недоступен');return}
- if(s.responses.some(x=>String(x)===String(id))){toast('Ты уже откликнулся');return}
- modal('<h3>Отклик на проект</h3><p>'+p.title+' · бюджет '+money(p.price)+'</p>'+(p.remote?'<label>Твоё предложение, ₽</label><input id="proposalAmount" type="number" min="'+(p.budgetMin||100)+'" max="'+(p.budgetMax||p.price)+'" value="'+(p.budgetMax||p.price)+'">':'')+'<label>Расскажи, как выполнишь задачу</label><textarea id="responseText" placeholder="Твой опыт и план работы..."></textarea><div class="modal-actions"><button class="btn light" data-close>Отмена</button><button class="btn dark" id="send">Отправить</button></div>');
+ if(!TaskoraAPI.getToken()){toast('Войди в аккаунт, чтобы отправить предложение');return}
+ modal('<h3>Отклик на проект</h3><p>'+escapeHtml(p.title)+' · бюджет '+money(p.price)+'</p><label>Твоё предложение, ₽</label><input id="proposalAmount" type="number" min="'+p.budgetMin+'" max="'+p.budgetMax+'" value="'+p.budgetMax+'"><label>Расскажи, как выполнишь задачу</label><textarea id="responseText" maxlength="4000" placeholder="Твой опыт и план работы..."></textarea><div class="modal-actions"><button class="btn light" data-close>Отмена</button><button class="btn dark" id="send">Отправить</button></div>');
  $('#send').onclick=async()=>{
-  const message=$('#responseText').value.trim();
+  const message=$('#responseText').value.trim(),amount=Number($('#proposalAmount').value);
   if(!message){toast('Добавь сообщение');return}
-  try{
-   if(p.remote){await TaskoraAPI.propose(id,Number($('#proposalAmount').value),message);toast('Отклик отправлен на сервер')}
-   else{s.responses.push(id);save();toast('Отклик сохранён на устройстве')}
-   close();
-  }catch(err){toast(err.message)}
+  if(!Number.isFinite(amount)||amount<p.budgetMin||amount>p.budgetMax){toast('Сумма должна быть в пределах бюджета');return}
+  try{await TaskoraAPI.propose(id,amount,message);close();toast('Предложение отправлено');await syncMarketplace()}
+  catch(err){toast(err.message)}
  };
-}$('#publish').onclick=()=>modal('<h3>Разместить проект</h3><p>Опиши работу, которую хочешь поручить исполнителю.</p><label>Название</label><input id="newTitle" placeholder="Например, создать логотип"><label>Описание</label><textarea id="newDesc" placeholder="Что нужно сделать?"></textarea><label>Категория</label><select id="newCat"><option value="design">Дизайн</option><option value="dev">Разработка</option><option value="text">Тексты</option><option value="other">Другое</option></select><label>Бюджет, ₽</label><input id="newPrice" type="number" placeholder="5000"><div class="modal-actions"><button class="btn light" data-close>Отмена</button><button class="btn dark" id="create">Опубликовать</button></div>');document.addEventListener('click',async e=>{if(e.target.id==='create'){let title=$('#newTitle').value.trim(),desc=$('#newDesc').value.trim(),price=+$('#newPrice').value;if(!title||desc.length<(TaskoraAPI.getToken()?30:1)||price<100){toast('Заполни поля. Описание — не менее 30 символов, бюджет от 100 ₽');return}try{if(TaskoraAPI.getToken()){await TaskoraAPI.createProject({title,description:desc,category:$('#newCat').value,budgetMin:price,budgetMax:price});await syncMarketplace();toast('Проект опубликован на сервере')}else{s.newProjects.push({id:Date.now(),title,desc,price,cat:$('#newCat').value,tags:['Новый проект'],client:s.name,time:'По договорённости',responses:0});save();renderProjects();toast('Проект добавлен локально')}}catch(err){toast(err.message)}close()}});function wallet(){
- if(TaskoraAPI.getToken()){
-  TaskoraAPI.getWallet().then(({wallet:w})=>{
-   if(!w)return;
-   $('#balance').textContent=money(Number(w.balance));
-   $('#week').textContent='—';$('#total').textContent='—';
-   $('#transactions').innerHTML=w.entries?.length?w.entries.map(t=>'<div class="tx"><span class="ico">↙</span><div><b>'+t.description+'</b><small>'+new Date(t.createdAt).toLocaleString('ru-RU')+'</small></div><strong>'+money(Number(t.amount))+'</strong></div>').join(''):'<div class="empty"><b>Пока нет операций</b>Операции появятся после движения средств.</div>';
-   $('#wallet .note').textContent='Баланс загружен с сервера. Пополнение и вывод станут доступны после подключения платёжных провайдеров.';
-  }).catch(()=>{$('#balance').textContent='—';$('#transactions').innerHTML='<div class="empty">Не удалось загрузить баланс с сервера.</div>'});
+}
+$('#publish').onclick=()=>{
+ if(!TaskoraAPI.getToken()){toast('Сначала войди в аккаунт');return}
+ modal('<h3>Разместить проект</h3><p>Отклики и выбор исполнителя обрабатываются сервером.</p><label>Название</label><input id="newTitle" maxlength="120" placeholder="Например, создать логотип"><label>Описание</label><textarea id="newDesc" maxlength="8000" placeholder="Что нужно сделать?"></textarea><label>Категория</label><select id="newCat"><option value="design">Дизайн</option><option value="dev">Разработка</option><option value="text">Тексты</option><option value="other">Другое</option></select><label>Бюджет, ₽</label><input id="newPrice" type="number" min="1" max="10000000" placeholder="5000"><div class="modal-actions"><button class="btn light" data-close>Отмена</button><button class="btn dark" id="create">Опубликовать</button></div>');
+ $('#create').onclick=async()=>{
+  const title=$('#newTitle').value.trim(),description=$('#newDesc').value.trim(),price=Number($('#newPrice').value);
+  if(title.length<5||description.length<30||!Number.isFinite(price)||price<1){toast('Проверь название, описание и бюджет');return}
+  try{await TaskoraAPI.createProject({title,description,category:$('#newCat').value,budgetMin:price,budgetMax:price});close();await syncMarketplace();toast('Проект опубликован на сервере')}
+  catch(err){toast(err.message)}
+ };
+};
+async function wallet(){
+ if(!TaskoraAPI.getToken()){
+  $('#balance').textContent='—';$('#week').textContent='—';$('#total').textContent='—';
+  $('#transactions').innerHTML='<div class="empty"><b>Кошелёк недоступен без входа</b>Войди в аккаунт, чтобы увидеть серверный баланс и операции.</div>';
+  $('#wallet .note').textContent='Показываются только серверные данные. Пополнение и вывод подключаются через платёжного провайдера.';
   return;
  }
- $('#balance').textContent=money(s.balance);$('#week').textContent=money(s.total);$('#total').textContent=money(s.total);
- $('#wallet .note').textContent='Демо-кошелёк: операции сохраняются только на этом устройстве. Реальные переводы не подключены.';
- $('#transactions').innerHTML=s.tx.length?s.tx.slice().reverse().map(t=>'<div class="tx"><span class="ico">↙</span><div><b>'+t.title+'</b><small>'+t.date+'</small></div><strong>+'+money(t.amount)+'</strong></div>').join(''):'<div class="empty"><b>Пока нет операций</b>Здесь появятся начисления за задания.</div>';
-}function profile(){$('#profileName').textContent=s.name;$('#doneCount').textContent=s.done.length}$('#withdraw').onclick=()=>modal('<h3>Вывод средств</h3><p>Баланс: <b>'+money(s.balance)+'</b></p><p>Демонстрационный режим: реальные выплаты пока не подключены. Позже здесь появится выбор платёжного метода и подтверждение реквизитов.</p><button class="btn dark" style="width:100%" data-close>Понятно</button>');$('#history').onclick=()=>$('#transactions').scrollIntoView({behavior:'smooth'});$('#edit').onclick=()=>modal('<h3>Личные данные</h3><label>Имя</label><input id="newName" value="'+s.name+'"><div class="modal-actions"><button class="btn light" data-close>Отмена</button><button class="btn dark" id="saveName">Сохранить</button></div>');document.addEventListener('click',async e=>{if(e.target.id==='saveName'){let n=$('#newName').value.trim();if(n){try{if(TaskoraAPI.getToken()){const user=await TaskoraAPI.updateProfile({displayName:n});s.name=user.displayName;updateApiProfile()}else{s.name=n}save();close();toast('Профиль обновлён')}catch(err){toast(err.message)}}}});async function openProofSubmit(applicationId){
+ try{
+  const {wallet:w}=await TaskoraAPI.getWallet();
+  if(!w)throw new Error('Кошелёк не найден');
+  $('#balance').textContent=money(Number(w.balance));
+  $('#week').textContent=money(Number(w.heldBalance));
+  $('#total').textContent='—';$('#walletCurrency').textContent=w.currency||'RUB';
+  $('#transactions').innerHTML=w.entries?.length?w.entries.map(t=>'<div class="tx"><span class="ico">↙</span><div><b>'+escapeHtml(t.description)+'</b><small>'+new Date(t.createdAt).toLocaleString('ru-RU')+'</small></div><strong>'+money(Number(t.amount))+'</strong></div>').join(''):'<div class="empty"><b>Пока нет операций</b>История появится после движения средств.</div>';
+  $('#wallet .note').textContent='Доступный баланс и резерв загружены из PostgreSQL. Реальные пополнения и выплаты не активированы, пока не настроен платёжный провайдер.';
+ }catch(err){$('#balance').textContent='—';$('#transactions').innerHTML='<div class="empty">'+escapeHtml(err.message)+'</div>'}
+}
+function profile(){
+ const user=TaskoraAPI.getUser();
+ $('#profileName').textContent=user?.displayName||'Аккаунт не подключён';
+ $('#accountStatusLabel').textContent=user?user.email:(TaskoraAPI.getBase()?'API подключён. Войди или создай аккаунт.':'Подключи сервис и войди в аккаунт.');
+ $('#doneCount').textContent='—';
+ if(user)TaskoraAPI.activity().then(d=>{
+  const completed=(d.applications||[]).filter(x=>x.status==='COMPLETED').length+(d.contracts||[]).filter(x=>x.status==='APPROVED').length;
+  $('#doneCount').textContent=String(completed);
+ }).catch(()=>{});
+}
+$('#withdraw').onclick=()=>modal('<h3>Вывод средств</h3><p>Выплаты пока недоступны: провайдер выплат и проверка реквизитов не настроены.</p><button class="btn dark" style="width:100%" data-close>Понятно</button>');
+$('#history').onclick=()=>$('#transactions').scrollIntoView({behavior:'smooth'});
+$('#edit').onclick=()=>{
+ const user=TaskoraAPI.getUser();if(!user){toast('Сначала войди в аккаунт');return}
+ modal('<h3>Личные данные</h3><label>Имя</label><input id="newName" maxlength="48" value="'+escapeHtml(user.displayName)+'"><div class="modal-actions"><button class="btn light" data-close>Отмена</button><button class="btn dark" id="saveName">Сохранить</button></div>');
+ $('#saveName').onclick=async()=>{
+  const name=$('#newName').value.trim();if(name.length<2){toast('Имя должно содержать не менее двух символов');return}
+  try{await TaskoraAPI.updateProfile({displayName:name});close();updateApiProfile();profile();toast('Профиль обновлён')}
+  catch(err){toast(err.message)}
+ };
+};
+async function openProofSubmit(applicationId){
  modal('<h3>Отправить результат</h3><p>Добавь ссылку на выполненную работу или подтверждение. После проверки заказчик сможет подтвердить оплату.</p><label>Ссылка на результат</label><input id="proofUrl" type="url" placeholder="https://…"><label>Комментарий</label><textarea id="proofNote" maxlength="2000" placeholder="Кратко опиши, что сделано"></textarea><div class="modal-actions"><button class="btn light" data-close>Отмена</button><button class="btn dark" id="sendProof">Отправить</button></div>');
  $('#sendProof').onclick=async()=>{try{await TaskoraAPI.submitTaskApplication(applicationId,$('#proofUrl').value.trim(),$('#proofNote').value.trim());toast('Результат отправлен заказчику');close()}catch(err){toast(err.message)}};
 }
@@ -84,6 +119,7 @@ $('#myResponses').onclick=async()=>{
 $('#help').onclick=()=>modal('<h3>Помощь</h3><p>Центр поддержки будет подключён вместе с серверной частью.</p><button class="btn dark" style="width:100%" data-close>Закрыть</button>');
 
 const escapeHtml=value=>String(value??'').replace(/[&<>"']/g,ch=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[ch]));
+function renderStats(){const data=remoteStats;$('#statsTasks').textContent=data?Number(data.openTasks).toLocaleString('ru-RU'):'—';$('#statsProjects').textContent=data?Number(data.openProjects).toLocaleString('ru-RU'):'—';$('#statsPayout').textContent=data?money(Number(data.paidOut)):'—';}
 $('#messages').onclick=async()=>{
  if(!TaskoraAPI.getToken()){toast('Войди в аккаунт, чтобы открыть сообщения');return}
  modal('<h3>Сообщения</h3><p>Загружаем переписки…</p>');
@@ -120,17 +156,15 @@ async function openTaskoraChat(conversationId){
 }
 
 async function syncMarketplace(){
-  if(!TaskoraAPI.getBase()) return;
-  try {
-    const [taskData, projectData] = await Promise.all([TaskoraAPI.listTasks(), TaskoraAPI.listProjects()]);
-    remoteTasks = (taskData.items || []).map(mapTask);
-    remoteProjects = (projectData.items || []).map(mapProject);
-    renderHome(); renderTasks(); renderProjects(); wallet();
-  } catch(err) {
-    remoteTasks = null; remoteProjects = null;
-    toast('Сервер пока недоступен: ' + err.message);
-  }
+ if(!TaskoraAPI.getBase()){remoteTasks=[];remoteProjects=[];remoteStats=null;renderHome();renderTasks();renderProjects();renderStats();wallet();return}
+ try{
+  const [taskData,projectData,statsData]=await Promise.all([TaskoraAPI.listTasks(),TaskoraAPI.listProjects(),TaskoraAPI.stats()]);
+  remoteTasks=(taskData.items||[]).map(mapTask);remoteProjects=(projectData.items||[]).map(mapProject);remoteStats=statsData;
+  renderHome();renderTasks();renderProjects();renderStats();wallet();
+ }catch(err){remoteTasks=[];remoteProjects=[];remoteStats=null;renderHome();renderTasks();renderProjects();renderStats();toast('Не удалось загрузить данные сервиса: '+err.message)}
 }
+$('#connectApiCTA').onclick=()=>$('#serverSettings').click();
+$('#desktopMessages').onclick=()=>$('#messages').click();
 $('#publishTask').onclick=()=>{
  if(!TaskoraAPI.getToken()){toast('Сначала войди в аккаунт');return}
  modal('<h3>Разместить мини-задание</h3><p>Вознаграждение резервируется на балансе до проверки результата.</p><label>Название</label><input id="taskTitle" maxlength="100" placeholder="Например, проверить карточки товаров"><label>Описание</label><textarea id="taskDescription" placeholder="Опиши, что нужно сделать (не менее 20 символов)"></textarea><label>Категория</label><select id="taskCategory"><option value="online">Онлайн</option><option value="design">Дизайн</option><option value="data">Данные</option><option value="local">На месте</option></select><label>Вознаграждение, ₽</label><input id="taskReward" type="number" min="1" placeholder="500"><label>Время выполнения, минут</label><input id="taskMinutes" type="number" min="1" placeholder="30"><div class="modal-actions"><button class="btn light" data-close>Отмена</button><button class="btn dark" id="submitTask">Опубликовать</button></div>');
@@ -143,10 +177,12 @@ $('#publishTask').onclick=()=>{
 };
 function updateApiProfile(){
   const connected=!!TaskoraAPI.getBase();
+  $('#serviceStatus').style.display=connected?'none':'flex';
   const user=TaskoraAPI.getUser();
   $('#serverState').textContent=connected?'Подключён: '+new URL(TaskoraAPI.getBase()).host:'API не настроен';
   $('#accountState').textContent=user?'Вошёл как '+user.displayName:'Войти или создать аккаунт';
-  if(user){s.name=user.displayName;$('#profileName').textContent=user.displayName;}
+  $('#accountStatusLabel').textContent=user?user.email:(connected?'API подключён. Войди или создай аккаунт.':'Подключи сервис и войди в аккаунт.');
+  if(user){$('#profileName').textContent=user.displayName;}
 }
 $('#serverSettings').onclick=()=>modal('<h3>Подключение TASKORA</h3><p>Укажи HTTPS-адрес развернутого API. Адрес сервера можно изменить позже.</p><label>Адрес API</label><input id="apiBaseInput" type="url" placeholder="https://api.example.com" value="'+TaskoraAPI.getBase()+'"><div class="modal-actions"><button class="btn light" data-close>Отмена</button><button class="btn dark" id="saveApiBase">Подключить</button></div>');
 document.addEventListener('click',e=>{
@@ -172,7 +208,7 @@ $('#accountAccess').onclick=()=>{
     if(!TaskoraAPI.getBase()){toast('Сначала подключи API-сервер');return}
     try{
       const user=mode==='login'?await TaskoraAPI.login(email,password):await TaskoraAPI.register($('#authName').value.trim(),email,password);
-      s.name=user.displayName;save();close();updateApiProfile();syncMarketplace();toast('Аккаунт подключён');
+      updateApiProfile();close();updateApiProfile();syncMarketplace();toast('Аккаунт подключён');
     }catch(err){toast(err.message)}
   };
 };
@@ -180,7 +216,7 @@ document.addEventListener('click',e=>{
   if(e.target.id==='logoutApi'){TaskoraAPI.logout();close();updateApiProfile();toast('Выход выполнен')}
 });
 if(TaskoraAPI.getToken()){
-  TaskoraAPI.me().then(user=>{s.name=user.displayName;save();updateApiProfile()}).catch(()=>{TaskoraAPI.logout();updateApiProfile()});
-}else{updateApiProfile();if(TaskoraAPI.getBase())syncMarketplace();}
+  TaskoraAPI.me().then(()=>{updateApiProfile();profile()}).catch(()=>{TaskoraAPI.logout();updateApiProfile()});
+}else{updateApiProfile();syncMarketplace();}
 
 renderHome();renderTasks();renderProjects();wallet();profile();

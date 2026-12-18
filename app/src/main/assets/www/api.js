@@ -17,11 +17,20 @@
     if (!base) throw new Error("Сначала укажи адрес API-сервера");
     const headers = { "Content-Type": "application/json", ...(options.headers || {}) };
     if (getToken()) headers.Authorization = "Bearer " + getToken();
-    const response = await fetch(base + path, {
-      method: options.method || "GET",
-      headers,
-      ...(options.body !== undefined ? { body: JSON.stringify(options.body) } : {})
-    });
+    const controller = new AbortController();
+    const timeout = setTimeout(() => controller.abort(), 15000);
+    let response;
+    try {
+      response = await fetch(base + path, {
+        method: options.method || "GET",
+        headers,
+        signal: controller.signal,
+        ...(options.body !== undefined ? { body: JSON.stringify(options.body) } : {})
+      });
+    } catch (error) {
+      if (error?.name === "AbortError") throw new Error("Сервер не ответил за 15 секунд");
+      throw new Error("Не удалось связаться с сервером");
+    } finally { clearTimeout(timeout); }
     const data = await response.json().catch(() => ({}));
     if (!response.ok) {
       const messages = {
@@ -61,6 +70,13 @@
       localStorage.setItem(USER_KEY, JSON.stringify(data.user));
       return data.user;
     },
+    async updateProfile(payload) {
+      const data = await request("/v1/me", { method: "PATCH", body: payload });
+      localStorage.setItem(USER_KEY, JSON.stringify(data.user));
+      return data.user;
+    },
+    async activity() { return request("/v1/me/activity"); },
+    async stats() { return request("/v1/stats"); },
     async listTasks() { return request("/v1/tasks"); },
     async listProjects() { return request("/v1/projects"); },
     async createTask(payload) { return request("/v1/tasks", { method: "POST", body: payload }); },
