@@ -43,7 +43,7 @@ npm run dev
 ```
 
 ## API routes
-- `POST /v1/auth/register`, `POST /v1/auth/login`, `GET/PATCH /v1/me`
+- `POST /v1/auth/register`, `POST /v1/auth/login`, `GET/PATCH /v1/me`, `GET /v1/me/activity`
 - `GET/POST /v1/tasks`, `GET /v1/tasks/:taskId/applications`, `POST /v1/tasks/:taskId/applications`
 - `POST /v1/task-applications/:applicationId/accept|submit|approve`
 - `GET/POST /v1/projects`, `GET /v1/projects/:projectId/proposals`, `POST /v1/projects/:projectId/proposals`
