@@ -2,7 +2,12 @@
   const BASE_KEY = "taskora.api.base";
   const TOKEN_KEY = "taskora.api.token";
   const USER_KEY = "taskora.api.user";
-  const getBase = () => (localStorage.getItem(BASE_KEY) || "").replace(/\/+$/, "");
+  const defaultBase = (() => {
+    if (location.hostname === "localhost" || location.hostname === "127.0.0.1") return "http://localhost:8080";
+    if (location.protocol === "https:" && location.hostname !== "appassets.androidplatform.net") return location.protocol + "//api." + location.hostname;
+    return "";
+  })();
+  const getBase = () => (localStorage.getItem(BASE_KEY) || defaultBase).replace(/\/+$/, "");
   const getToken = () => localStorage.getItem(TOKEN_KEY) || "";
   const getUser = () => {
     try { return JSON.parse(localStorage.getItem(USER_KEY) || "null"); }

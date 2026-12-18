@@ -21,19 +21,21 @@ TASKORA is a marketplace project for short paid tasks and freelance projects, wi
 - User reports, moderation queue and audit records.
 - Request validation, per-route rate limits, explicit HTTPS production CORS allowlists, security headers, HTTPS-only external profile/proof URLs, database readiness checks and structured logging.
 
-## Deploy the website\n\nThe root client assets (`index.html`, `styles.css`, `app.js`, `api.js`, `manifest.webmanifest`, `sw.js`) are mirrored byte-for-byte in the Android assets directory. They can be deployed as a static site (for example, GitHub Pages, Cloudflare Pages, or Vercel). After deployment, open Profile → Server connection and set the public HTTPS API URL. Configure `CORS_ORIGIN` on the API to the exact website origin; the Android WebView origin is `https://appassets.androidplatform.net`.\n\nA static-site deployment alone does not make the marketplace live: the API and PostgreSQL database must also be deployed.\n\n## Run locally
-Requirements: Docker Compose or PostgreSQL 16, Node.js 22+.
+## Full-stack deployment
+
+The repository includes a single Docker Compose stack for PostgreSQL, the Fastify API, the web client and Caddy HTTPS reverse proxy. The browser client automatically uses `https://api.<website-host>`; the Android WebView can be configured under Profile → Server connection.
+
+A static-site deployment alone does not make the marketplace live: the API and PostgreSQL database must also be deployed.
+
+## Run locally
+Requirements for the complete stack: Docker Compose v2, a public domain, DNS access and a server with ports 80/443 available. For backend-only development: PostgreSQL 16 and Node.js 22+.
 
 1. Copy `.env.example` to `.env`.
-2. Set strong unique `POSTGRES_PASSWORD` and `JWT_SECRET` values (at least 32 characters).
-3. Set `CORS_ORIGIN` to the exact web origin that will call the API.
-4. Start the stack:
-
-```bash
-docker compose up --build -d
-```
-
-5. Check `http://localhost:8080/health`.
+2. Set real `DOMAIN`, `API_DOMAIN` and `ACME_EMAIL` values. Point DNS A/AAAA records for both hostnames to the server and allow inbound ports 80/443.
+3. Generate separate secrets with `openssl rand -hex 32`; set `POSTGRES_PASSWORD` and `JWT_SECRET` in `.env`.
+4. Keep `CORS_ORIGIN` limited to the exact web origin and `https://appassets.androidplatform.net`.
+5. Start the complete stack with `docker compose up --build -d`.
+6. Open `https://<DOMAIN>`; the API is served at `https://<API_DOMAIN>` and its database readiness probe is `/ready`.
 
 For API development without Docker, set `DATABASE_URL`, `JWT_SECRET`, `PORT`, `CORS_ORIGIN`, then run:
 
@@ -60,7 +62,7 @@ Protected routes require `Authorization: Bearer <access-token>`.
 ## Production boundary
 This is a backend foundation, not a publicly live marketplace yet. It still needs deployment, a production database, domain + HTTPS, email verification/password recovery, payment-provider onboarding and signed webhook processing, payout-provider integration, dispute workflows, file/object storage, monitoring, backups and legal/compliance review. Top-up and payout endpoints deliberately return `503` until real providers are configured; no money movement is faked.
 
-The Android WebView opens the same modular client from local assets. Configure the deployed API origin under Profile → Server connection before shared accounts and server-backed data can be used. Never place database credentials, JWT signing secrets or payment-provider secrets in the client. Never put database credentials or payment secrets in the Android app.
+The Android WebView opens the same modular client from local assets. Set the deployed API origin under Profile → Server connection on Android. Never place database credentials, JWT signing secrets or payment-provider secrets in the client.
 
 GitHub Actions runs **TASKORA Android APK** and **TASKORA API CI** independently.
 
@@ -72,3 +74,6 @@ GitHub Actions runs **TASKORA Android APK** and **TASKORA API CI** independently
 - Web and Android client assets are compared byte-for-byte during Android CI.
 - Run `cd server && npm test` for CORS/URL security tests.
 - No application can be guaranteed unhackable. Production still requires managed secrets, database backups, monitoring, dependency updates, email verification, password recovery, dispute workflows, file storage and an independent security review.
+
+
+The Compose proxy obtains and renews TLS certificates through ACME. CORS is not wildcarded: set `CORS_ORIGIN` to your exact public web origin plus `https://appassets.androidplatform.net`. PostgreSQL is not exposed directly to the internet.
