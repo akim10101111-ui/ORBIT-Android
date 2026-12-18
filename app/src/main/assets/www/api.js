@@ -1,0 +1,71 @@
+(() => {
+  const BASE_KEY = "taskora.api.base";
+  const TOKEN_KEY = "taskora.api.token";
+  const USER_KEY = "taskora.api.user";
+  const getBase = () => (localStorage.getItem(BASE_KEY) || "").replace(/\/+$/, "");
+  const getToken = () => localStorage.getItem(TOKEN_KEY) || "";
+  const getUser = () => {
+    try { return JSON.parse(localStorage.getItem(USER_KEY) || "null"); }
+    catch { return null; }
+  };
+  const setSession = data => {
+    localStorage.setItem(TOKEN_KEY, data.token);
+    localStorage.setItem(USER_KEY, JSON.stringify(data.user));
+  };
+  async function request(path, options = {}) {
+    const base = getBase();
+    if (!base) throw new Error("Сначала укажи адрес API-сервера");
+    const headers = { "Content-Type": "application/json", ...(options.headers || {}) };
+    if (getToken()) headers.Authorization = "Bearer " + getToken();
+    const response = await fetch(base + path, {
+      method: options.method || "GET",
+      headers,
+      ...(options.body !== undefined ? { body: JSON.stringify(options.body) } : {})
+    });
+    const data = await response.json().catch(() => ({}));
+    if (!response.ok) {
+      const messages = {
+        INVALID_CREDENTIALS: "Неверная почта или пароль",
+        EMAIL_IN_USE: "Этот адрес уже зарегистрирован",
+        UNAUTHORIZED: "Сессия истекла. Войди снова",
+        INSUFFICIENT_FUNDS: "Недостаточно средств на балансе"
+      };
+      throw new Error(messages[data.error] || data.error || "Ошибка сервера: " + response.status);
+    }
+    return data;
+  }
+  window.TaskoraAPI = {
+    getBase,
+    getToken,
+    getUser,
+    configure(value) {
+      const url = String(value || "").trim().replace(/\/+$/, "");
+      if (!/^https:\/\//i.test(url) && !/^http:\/\/localhost(?::\d+)?$/i.test(url)) {
+        throw new Error("Нужен HTTPS-адрес API (для локальной разработки — http://localhost)");
+      }
+      localStorage.setItem(BASE_KEY, url);
+      return url;
+    },
+    async login(email, password) {
+      const data = await request("/v1/auth/login", { method: "POST", body: { email, password } });
+      setSession(data);
+      return data.user;
+    },
+    async register(displayName, email, password) {
+      const data = await request("/v1/auth/register", { method: "POST", body: { displayName, email, password } });
+      setSession(data);
+      return data.user;
+    },
+    async me() {
+      const data = await request("/v1/me");
+      localStorage.setItem(USER_KEY, JSON.stringify(data.user));
+      return data.user;
+    },
+    async listTasks() { return request("/v1/tasks"); },
+    async listProjects() { return request("/v1/projects"); },
+    logout() {
+      localStorage.removeItem(TOKEN_KEY);
+      localStorage.removeItem(USER_KEY);
+    }
+  };
+})();
