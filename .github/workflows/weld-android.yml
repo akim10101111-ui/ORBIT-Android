@@ -34,10 +34,10 @@ jobs:
       - name: Set up Android SDK
         uses: android-actions/setup-android@v4
 
-      - name: Install Android 37 platform
+      - name: Install Android 37.2 platform
         run: |
           yes | sdkmanager --licenses >/dev/null || true
-          sdkmanager "platforms;android-37" "platform-tools"
+          sdkmanager "platforms;android-37.2" "platform-tools"
 
       - name: Apply WELD branding
         run: |
