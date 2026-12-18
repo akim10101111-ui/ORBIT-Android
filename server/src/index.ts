@@ -103,6 +103,54 @@ app.post("/v1/tasks/:taskId/applications", auth, async (req, reply) => {
   } catch (e: any) { if (e.code === "P2002") return fail(reply, 409, "ALREADY_APPLIED"); throw e; }
 });
 
+app.post("/v1/task-applications/:applicationId/accept", auth, async (req, reply) => {
+  const applicationId = id.parse((req.params as any).applicationId);
+  try {
+    const application = await prisma.$transaction(async tx => {
+      const current = await tx.taskApplication.findUnique({ where: { id: applicationId }, include: { task: true } });
+      if (!current || current.task.ownerId !== req.user.id || current.task.status !== "OPEN" || current.status !== "PENDING") throw new Error("NOT_AVAILABLE");
+      const accepted = await tx.taskApplication.update({ where: { id: applicationId }, data: { status: "ACCEPTED" } });
+      await tx.taskApplication.updateMany({ where: { taskId: current.taskId, id: { not: applicationId }, status: "PENDING" }, data: { status: "REJECTED" } });
+      await tx.task.update({ where: { id: current.taskId }, data: { status: "ASSIGNED" } });
+      return accepted;
+    }, { isolationLevel: "Serializable" });
+    return { application };
+  } catch { return fail(reply, 409, "APPLICATION_NOT_AVAILABLE"); }
+});
+app.post("/v1/task-applications/:applicationId/submit", auth, async (req, reply) => {
+  const applicationId = id.parse((req.params as any).applicationId);
+  const input = z.object({ proofUrl: z.string().url().max(2048), note: z.string().max(2000).default("") }).parse(req.body);
+  try {
+    const application = await prisma.$transaction(async tx => {
+      const current = await tx.taskApplication.findUnique({ where: { id: applicationId }, include: { task: true } });
+      if (!current || current.userId !== req.user.id || current.status !== "ACCEPTED" || current.task.status !== "ASSIGNED") throw new Error("NOT_AVAILABLE");
+      const updated = await tx.taskApplication.update({ where: { id: applicationId }, data: { status: "SUBMITTED", submittedAt: new Date(), proofUrl } });
+      await tx.task.update({ where: { id: current.taskId }, data: { status: "SUBMITTED" } });
+      return updated;
+    }, { isolationLevel: "Serializable" });
+    return { application, note: input.note };
+  } catch { return fail(reply, 409, "APPLICATION_NOT_AVAILABLE"); }
+});
+app.post("/v1/task-applications/:applicationId/approve", auth, async (req, reply) => {
+  const applicationId = id.parse((req.params as any).applicationId);
+  try {
+    const application = await prisma.$transaction(async tx => {
+      const current = await tx.taskApplication.findUnique({ where: { id: applicationId }, include: { task: true } });
+      if (!current || current.task.ownerId !== req.user.id || current.status !== "SUBMITTED" || current.task.status !== "SUBMITTED") throw new Error("NOT_APPROVABLE");
+      const payer = await tx.wallet.findUnique({ where: { userId: req.user.id } });
+      const worker = await tx.wallet.findUnique({ where: { userId: current.userId } });
+      const reward = current.task.reward;
+      if (!payer || !worker || Number(payer.heldBalance) < Number(reward)) throw new Error("ESCROW_INCONSISTENT");
+      await tx.wallet.update({ where: { id: payer.id }, data: { heldBalance: { decrement: reward } } });
+      await tx.wallet.update({ where: { id: worker.id }, data: { balance: { increment: reward } } });
+      await tx.walletEntry.create({ data: { walletId: worker.id, type: "ESCROW_RELEASE", amount: reward, description: "Оплата выполненного мини-задания", referenceId: current.taskId } });
+      await tx.task.update({ where: { id: current.taskId }, data: { status: "COMPLETED" } });
+      return tx.taskApplication.update({ where: { id: applicationId }, data: { status: "COMPLETED" } });
+    }, { isolationLevel: "Serializable" });
+    return { application, status: "PAID" };
+  } catch { return fail(reply, 409, "SUBMISSION_NOT_APPROVABLE"); }
+});
+
 app.get("/v1/projects", async req => {
   const q = z.object({ category: z.string().max(40).optional(), cursor: id.optional(), limit: z.coerce.number().int().min(1).max(50).default(20) }).parse(req.query);
   const rows = await prisma.project.findMany({ where: { status: "OPEN", ...(q.category ? { category: q.category } : {}) }, take: q.limit + 1, ...(q.cursor ? { skip: 1, cursor: { id: q.cursor } } : {}), orderBy: { createdAt: "desc" }, include: { owner: { select: safeUser }, _count: { select: { proposals: true } } } });
