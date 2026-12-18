@@ -14,11 +14,9 @@ concurrency:
 
 jobs:
   build:
-    name: Build signed Android APK
+    name: Build installable Android debug APK
     runs-on: ubuntu-latest
     timeout-minutes: 45
-    env:
-      ANDROID_HOME: ${{ env.ANDROID_HOME }}
     steps:
       - name: Checkout WELD and pinned Android source
         uses: actions/checkout@v4
