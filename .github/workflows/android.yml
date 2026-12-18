@@ -54,8 +54,33 @@ jobs:
       - uses: gradle/actions/setup-gradle@v4
         with:
           gradle-version: '8.9'
+      - name: Prepare stable APK signing
+        env:
+          TASKORA_KEYSTORE_BASE64: ${{ secrets.TASKORA_KEYSTORE_BASE64 }}
+        run: |
+          if [ -n "$TASKORA_KEYSTORE_BASE64" ]; then
+            mkdir -p app
+            printf '%s' "$TASKORA_KEYSTORE_BASE64" | base64 --decode > app/taskora-signing.jks
+            test -s app/taskora-signing.jks
+            echo "Stable signing key configured."
+          else
+            echo "::warning::TASKORA_KEYSTORE_BASE64 is not configured; this APK uses the temporary CI debug key and cannot be guaranteed as an in-place update."
+          fi
       - name: Build APK
-        run: gradle --no-daemon assembleDebug
+        env:
+          TASKORA_STORE_PASSWORD: ${{ secrets.TASKORA_STORE_PASSWORD }}
+          TASKORA_KEY_ALIAS: ${{ secrets.TASKORA_KEY_ALIAS }}
+          TASKORA_KEY_PASSWORD: ${{ secrets.TASKORA_KEY_PASSWORD }}
+        run: |
+          args=(--no-daemon assembleDebug "-PTASKORA_VERSION_CODE=${GITHUB_RUN_NUMBER}")
+          if [ -f app/taskora-signing.jks ]; then
+            args+=("-PTASKORA_KEYSTORE_PATH=taskora-signing.jks")
+            args+=("-PTASKORA_STORE_PASSWORD=${TASKORA_STORE_PASSWORD}")
+            args+=("-PTASKORA_KEY_ALIAS=${TASKORA_KEY_ALIAS}")
+            args+=("-PTASKORA_KEY_PASSWORD=${TASKORA_KEY_PASSWORD}")
+          fi
+          gradle "${args[@]}"
+          rm -f app/taskora-signing.jks
       - name: Verify APK
         run: |
           test -s app/build/outputs/apk/debug/app-debug.apk

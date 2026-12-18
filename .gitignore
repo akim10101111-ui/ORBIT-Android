@@ -3,3 +3,6 @@
 local.properties
 .idea/
 *.iml
+
+# Never commit the Android upload signing key
+taskora-signing.jks

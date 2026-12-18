@@ -64,7 +64,7 @@ This is a backend foundation, not a publicly live marketplace yet. It still need
 
 The Android WebView opens the same modular client from local assets. Set the deployed API origin under Profile → Server connection on Android. Never place database credentials, JWT signing secrets or payment-provider secrets in the client.
 
-GitHub Actions runs **TASKORA Android APK** and **TASKORA API CI** independently.
+GitHub Actions runs **TASKORA Android APK** and **TASKORA API CI** independently. Android `versionCode` increases with each Actions run. To enable seamless APK updates over an existing installation, configure the same persistent Android keystore as repository secrets: `TASKORA_KEYSTORE_BASE64` (base64-encoded JKS), `TASKORA_STORE_PASSWORD`, `TASKORA_KEY_ALIAS`, and `TASKORA_KEY_PASSWORD`. Without those secrets the workflow falls back to the temporary CI debug signing key; that build is suitable for a fresh test install, not guaranteed in-place upgrades.
 
 
 ## Client and security checks
