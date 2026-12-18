@@ -59,6 +59,16 @@ app.patch("/v1/me", auth, async (req, reply) => {
   return { user };
 });
 
+app.get("/v1/me/activity", auth, async req => {
+  const [applications, proposals, ownedTasks, ownedProjects] = await Promise.all([
+    prisma.taskApplication.findMany({ where: { userId: req.user.id }, orderBy: { updatedAt: "desc" }, take: 100, include: { task: { select: { id: true, title: true, reward: true, status: true, category: true } } } }),
+    prisma.proposal.findMany({ where: { userId: req.user.id }, orderBy: { updatedAt: "desc" }, take: 100, include: { project: { select: { id: true, title: true, budgetMin: true, budgetMax: true, status: true, category: true } } } }),
+    prisma.task.findMany({ where: { ownerId: req.user.id }, orderBy: { createdAt: "desc" }, take: 100, select: { id: true, title: true, reward: true, status: true, createdAt: true } }),
+    prisma.project.findMany({ where: { ownerId: req.user.id }, orderBy: { createdAt: "desc" }, take: 100, select: { id: true, title: true, budgetMin: true, budgetMax: true, status: true, createdAt: true } })
+  ]);
+  return { applications, proposals, ownedTasks, ownedProjects };
+});
+
 app.get("/v1/tasks", async req => {
   const q = z.object({ category: z.string().max(40).optional(), cursor: id.optional(), limit: z.coerce.number().int().min(1).max(50).default(20) }).parse(req.query);
   const rows = await prisma.task.findMany({ where: { status: "OPEN", ...(q.category ? { category: q.category } : {}) }, take: q.limit + 1, ...(q.cursor ? { skip: 1, cursor: { id: q.cursor } } : {}), orderBy: { createdAt: "desc" }, include: { owner: { select: safeUser } } });
