@@ -86,8 +86,8 @@ app.patch("/v1/me", auth, async (req, reply) => {
 
 app.get("/v1/me/activity", auth, async req => {
   const [applications, proposals, ownedTasks, ownedProjects] = await Promise.all([
-    prisma.taskApplication.findMany({ where: { userId: req.user.id }, orderBy: { updatedAt: "desc" }, take: 100, include: { task: { select: { id: true, title: true, reward: true, status: true, category: true } } } }),
-    prisma.proposal.findMany({ where: { userId: req.user.id }, orderBy: { updatedAt: "desc" }, take: 100, include: { project: { select: { id: true, title: true, budgetMin: true, budgetMax: true, status: true, category: true } } } }),
+    prisma.taskApplication.findMany({ where: { userId: req.user.id }, orderBy: { updatedAt: "desc" }, take: 100, include: { task: { select: { id: true, title: true, reward: true, status: true, category: true, ownerId: true, owner: { select: safeUser } } } } }),
+    prisma.proposal.findMany({ where: { userId: req.user.id }, orderBy: { updatedAt: "desc" }, take: 100, include: { project: { select: { id: true, title: true, budgetMin: true, budgetMax: true, status: true, category: true, ownerId: true } } } }),
     prisma.task.findMany({ where: { ownerId: req.user.id }, orderBy: { createdAt: "desc" }, take: 100, include: { applications: { orderBy: { createdAt: "asc" }, include: { user: { select: safeUser } } } } }),
     prisma.project.findMany({ where: { ownerId: req.user.id }, orderBy: { createdAt: "desc" }, take: 100, include: { proposals: { orderBy: { createdAt: "asc" }, include: { user: { select: safeUser } } } } })
   ]);
@@ -283,11 +283,41 @@ app.post("/v1/conversations", { ...auth, config: { rateLimit: { max: 20, timeWin
   const recipient = await prisma.user.findUnique({ where: { id: input.recipientId, status: "ACTIVE" }, select: { id: true } });
   if (!recipient) return fail(reply, 404, "USER_NOT_FOUND");
   if (input.projectId) {
-    const contract = await prisma.contract.findUnique({ where: { projectId: input.projectId }, select: { clientId: true, freelancerId: true } });
-    if (!contract || ![contract.clientId, contract.freelancerId].includes(req.user.id) || ![contract.clientId, contract.freelancerId].includes(input.recipientId)) return fail(reply, 403, "PROJECT_CONVERSATION_FORBIDDEN");
+    const project = await prisma.project.findUnique({
+      where: { id: input.projectId },
+      select: {
+        ownerId: true,
+        proposals: { where: { userId: { in: [req.user.id, input.recipientId] } }, select: { userId: true } },
+        contract: { select: { clientId: true, freelancerId: true } }
+      }
+    });
+    if (!project) return fail(reply, 404, "PROJECT_NOT_FOUND");
+    const proposalUsers = project.proposals.map(item => item.userId);
+    const contractPair = Boolean(project.contract &&
+      [project.contract.clientId, project.contract.freelancerId].includes(req.user.id) &&
+      [project.contract.clientId, project.contract.freelancerId].includes(input.recipientId));
+    const ownerApplicantPair =
+      (req.user.id === project.ownerId && proposalUsers.includes(input.recipientId)) ||
+      (input.recipientId === project.ownerId && proposalUsers.includes(req.user.id));
+    if (!contractPair && !ownerApplicantPair) return fail(reply, 403, "PROJECT_CONVERSATION_FORBIDDEN");
   }
-  const conversation = await prisma.conversation.create({ data: { projectId: input.projectId, members: { create: [{ userId: req.user.id }, { userId: input.recipientId }] } }, include: { members: { include: { user: { select: safeUser } } } } });
-  return reply.code(201).send({ conversation });
+  const includeMembers = { members: { include: { user: { select: safeUser } } } };
+  const existing = await prisma.conversation.findFirst({
+    where: {
+      projectId: input.projectId ?? null,
+      AND: [
+        { members: { some: { userId: req.user.id } } },
+        { members: { some: { userId: input.recipientId } } }
+      ]
+    },
+    include: includeMembers
+  });
+  if (existing) return { conversation: existing, reused: true };
+  const conversation = await prisma.conversation.create({
+    data: { projectId: input.projectId, members: { create: [{ userId: req.user.id }, { userId: input.recipientId }] } },
+    include: includeMembers
+  });
+  return reply.code(201).send({ conversation, reused: false });
 });
 app.get("/v1/conversations", auth, async req => {
   const items = await prisma.conversation.findMany({ where: { members: { some: { userId: req.user.id } } }, orderBy: { updatedAt: "desc" }, include: { members: { include: { user: { select: safeUser } } }, messages: { take: 1, orderBy: { createdAt: "desc" } } } });
