@@ -39,9 +39,14 @@ app.post("/v1/auth/register", { config: { rateLimit: { max: 5, timeWindow: "1 ho
   const email = input.email.toLowerCase();
   if (await prisma.user.findUnique({ where: { email }, select: { id: true } })) return fail(reply, 409, "EMAIL_IN_USE");
   const passwordHash = await argon2.hash(input.password, { type: argon2.argon2id });
-  const user = await prisma.user.create({ data: { email, passwordHash, displayName: input.displayName, wallet: { create: {} } }, select: { ...safeUser, email: true, role: true } });
-  const token = app.jwt.sign({ id: user.id, email: user.email, role: user.role });
-  return reply.code(201).send({ user, token, tokenType: "Bearer", expiresIn: 1800 });
+  try {
+    const user = await prisma.user.create({ data: { email, passwordHash, displayName: input.displayName, wallet: { create: {} } }, select: { ...safeUser, email: true, role: true } });
+    const token = app.jwt.sign({ id: user.id, email: user.email, role: user.role });
+    return reply.code(201).send({ user, token, tokenType: "Bearer", expiresIn: 1800 });
+  } catch (error: any) {
+    if (error.code === "P2002") return fail(reply, 409, "EMAIL_IN_USE");
+    throw error;
+  }
 });
 
 app.post("/v1/auth/login", { config: { rateLimit: { max: 8, timeWindow: "15 minutes" } } }, async (req, reply) => {
@@ -213,7 +218,7 @@ app.post("/v1/projects/:projectId/accept/:proposalId", auth, async (req, reply) 
       await tx.proposal.updateMany({ where: { projectId, id: { not: proposalId }, status: "PENDING" }, data: { status: "REJECTED" } });
       await tx.project.update({ where: { id: projectId }, data: { status: "IN_PROGRESS" } });
       return tx.contract.create({ data: { projectId, proposalId, clientId: req.user.id, freelancerId: proposal.userId, amount: proposal.amount } });
-    });
+    }, { isolationLevel: "Serializable" });
     return reply.code(201).send({ contract });
   } catch (e: any) { return fail(reply, 409, e.message === "INSUFFICIENT_FUNDS" ? "INSUFFICIENT_FUNDS" : "PROJECT_OR_PROPOSAL_NOT_AVAILABLE"); }
 });
