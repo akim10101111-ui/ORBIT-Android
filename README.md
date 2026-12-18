@@ -19,7 +19,7 @@ TASKORA is a marketplace project for short paid tasks and freelance projects, wi
 - User reports, moderation queue and audit records.
 - Request validation, rate limiting, security headers, CORS configuration and structured logging.
 
-## Run locally
+## Deploy the website\n\nThe root `index.html` and `api.js` are the same client bundled into Android. They can be deployed as a static site (for example, GitHub Pages, Cloudflare Pages, or Vercel). After deployment, open Profile → Server connection and set the public HTTPS API URL. Configure `CORS_ORIGIN` on the API to the exact website origin; the Android WebView origin is `https://appassets.androidplatform.net`.\n\nA static-site deployment alone does not make the marketplace live: the API and PostgreSQL database must also be deployed.\n\n## Run locally
 Requirements: Docker Compose or PostgreSQL 16, Node.js 22+.
 
 1. Copy `.env.example` to `.env`.

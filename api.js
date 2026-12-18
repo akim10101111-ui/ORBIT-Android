@@ -1,0 +1,87 @@
+(() => {
+  const BASE_KEY = "taskora.api.base";
+  const TOKEN_KEY = "taskora.api.token";
+  const USER_KEY = "taskora.api.user";
+  const getBase = () => (localStorage.getItem(BASE_KEY) || "").replace(/\/+$/, "");
+  const getToken = () => localStorage.getItem(TOKEN_KEY) || "";
+  const getUser = () => {
+    try { return JSON.parse(localStorage.getItem(USER_KEY) || "null"); }
+    catch { return null; }
+  };
+  const setSession = data => {
+    localStorage.setItem(TOKEN_KEY, data.token);
+    localStorage.setItem(USER_KEY, JSON.stringify(data.user));
+  };
+  async function request(path, options = {}) {
+    const base = getBase();
+    if (!base) throw new Error("Сначала укажи адрес API-сервера");
+    const headers = { "Content-Type": "application/json", ...(options.headers || {}) };
+    if (getToken()) headers.Authorization = "Bearer " + getToken();
+    const response = await fetch(base + path, {
+      method: options.method || "GET",
+      headers,
+      ...(options.body !== undefined ? { body: JSON.stringify(options.body) } : {})
+    });
+    const data = await response.json().catch(() => ({}));
+    if (!response.ok) {
+      const messages = {
+        INVALID_CREDENTIALS: "Неверная почта или пароль",
+        EMAIL_IN_USE: "Этот адрес уже зарегистрирован",
+        UNAUTHORIZED: "Сессия истекла. Войди снова",
+        INSUFFICIENT_FUNDS: "Недостаточно средств на балансе"
+      };
+      throw new Error(messages[data.error] || data.error || "Ошибка сервера: " + response.status);
+    }
+    return data;
+  }
+  window.TaskoraAPI = {
+    getBase,
+    getToken,
+    getUser,
+    configure(value) {
+      const url = String(value || "").trim().replace(/\/+$/, "");
+      if (!/^https:\/\//i.test(url) && !/^http:\/\/localhost(?::\d+)?$/i.test(url)) {
+        throw new Error("Нужен HTTPS-адрес API (для локальной разработки — http://localhost)");
+      }
+      localStorage.setItem(BASE_KEY, url);
+      return url;
+    },
+    async login(email, password) {
+      const data = await request("/v1/auth/login", { method: "POST", body: { email, password } });
+      setSession(data);
+      return data.user;
+    },
+    async register(displayName, email, password) {
+      const data = await request("/v1/auth/register", { method: "POST", body: { displayName, email, password } });
+      setSession(data);
+      return data.user;
+    },
+    async me() {
+      const data = await request("/v1/me");
+      localStorage.setItem(USER_KEY, JSON.stringify(data.user));
+      return data.user;
+    },
+    async listTasks() { return request("/v1/tasks"); },
+    async listProjects() { return request("/v1/projects"); },
+    async createTask(payload) { return request("/v1/tasks", { method: "POST", body: payload }); },
+    async applyTask(taskId, message = "") { return request("/v1/tasks/" + encodeURIComponent(taskId) + "/applications", { method: "POST", body: { message } }); },
+    async acceptTaskApplication(applicationId) { return request("/v1/task-applications/" + encodeURIComponent(applicationId) + "/accept", { method: "POST", body: {} }); },
+    async submitTaskApplication(applicationId, proofUrl, note = "") { return request("/v1/task-applications/" + encodeURIComponent(applicationId) + "/submit", { method: "POST", body: { proofUrl, note } }); },
+    async approveTaskApplication(applicationId) { return request("/v1/task-applications/" + encodeURIComponent(applicationId) + "/approve", { method: "POST", body: {} }); },
+    async propose(projectId, amount, message) { return request("/v1/projects/" + encodeURIComponent(projectId) + "/proposals", { method: "POST", body: { amount, message } }); },
+    async acceptProposal(projectId, proposalId) { return request("/v1/projects/" + encodeURIComponent(projectId) + "/accept/" + encodeURIComponent(proposalId), { method: "POST", body: {} }); },
+    async submitContract(contractId, note = "") { return request("/v1/contracts/" + encodeURIComponent(contractId) + "/submit", { method: "POST", body: { note } }); },
+    async approveContract(contractId) { return request("/v1/contracts/" + encodeURIComponent(contractId) + "/approve", { method: "POST", body: {} }); },
+    async createProject(payload) { return request("/v1/projects", { method: "POST", body: payload }); },
+    async getWallet() { return request("/v1/wallet"); },
+    async requestWithdrawal(payload) { return request("/v1/wallet/withdrawals", { method: "POST", body: payload }); },
+    async conversations() { return request("/v1/conversations"); },
+    async messages(conversationId) { return request("/v1/conversations/" + encodeURIComponent(conversationId) + "/messages"); },
+    async sendMessage(conversationId, body) { return request("/v1/conversations/" + encodeURIComponent(conversationId) + "/messages", { method: "POST", body: { body } }); },
+    async startConversation(recipientId, projectId) { return request("/v1/conversations", { method: "POST", body: { recipientId, ...(projectId ? { projectId } : {}) } }); },
+    logout() {
+      localStorage.removeItem(TOKEN_KEY);
+      localStorage.removeItem(USER_KEY);
+    }
+  };
+})();
