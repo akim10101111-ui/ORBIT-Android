@@ -68,8 +68,28 @@ app.get("/v1/tasks", async req => {
 });
 app.post("/v1/tasks", auth, async (req, reply) => {
   const input = z.object({ title: z.string().trim().min(5).max(100), description: z.string().trim().min(20).max(5000), category: z.string().min(2).max(40), reward: money, estimatedMinutes: z.number().int().min(1).max(10080).optional(), requirements: z.string().max(3000).optional() }).parse(req.body);
-  const task = await prisma.task.create({ data: { ...input, ownerId: req.user.id }, include: { owner: { select: safeUser } } });
-  return reply.code(201).send({ task });
+  try {
+    const task = await prisma.$transaction(async tx => {
+      const wallet = await tx.wallet.findUnique({ where: { userId: req.user.id } });
+      if (!wallet || Number(wallet.balance) < input.reward) throw new Error("INSUFFICIENT_FUNDS");
+      await tx.wallet.update({ where: { id: wallet.id }, data: { balance: { decrement: input.reward }, heldBalance: { increment: input.reward } } });
+      const created = await tx.task.create({ data: { ...input, ownerId: req.user.id }, include: { owner: { select: safeUser } } });
+      await tx.walletEntry.create({ data: { walletId: wallet.id, type: "ESCROW_HOLD", amount: input.reward, description: "Резерв под мини-задание", referenceId: created.id } });
+      return created;
+    }, { isolationLevel: "Serializable" });
+    return reply.code(201).send({ task });
+  } catch (e: any) {
+    if (e.message === "INSUFFICIENT_FUNDS") return fail(reply, 409, "INSUFFICIENT_FUNDS");
+    throw e;
+  }
+});
+app.get("/v1/tasks/:taskId/applications", auth, async (req, reply) => {
+  const taskId = id.parse((req.params as any).taskId);
+  const task = await prisma.task.findUnique({ where: { id: taskId }, select: { ownerId: true } });
+  if (!task) return fail(reply, 404, "TASK_NOT_FOUND");
+  if (task.ownerId !== req.user.id) return fail(reply, 403, "FORBIDDEN");
+  const items = await prisma.taskApplication.findMany({ where: { taskId }, orderBy: { createdAt: "asc" }, include: { user: { select: safeUser } } });
+  return { items };
 });
 app.post("/v1/tasks/:taskId/applications", auth, async (req, reply) => {
   const taskId = id.parse((req.params as any).taskId);
@@ -93,6 +113,14 @@ app.post("/v1/projects", auth, async (req, reply) => {
   const input = z.object({ title: z.string().trim().min(5).max(120), description: z.string().trim().min(30).max(8000), category: z.string().min(2).max(40), budgetMin: money, budgetMax: money, deadline: z.string().datetime().optional() }).refine(x => x.budgetMax >= x.budgetMin, "Invalid budget range").parse(req.body);
   const project = await prisma.project.create({ data: { ...input, ownerId: req.user.id, ...(input.deadline ? { deadline: new Date(input.deadline) } : {}) }, include: { owner: { select: safeUser } } });
   return reply.code(201).send({ project });
+});
+app.get("/v1/projects/:projectId/proposals", auth, async (req, reply) => {
+  const projectId = id.parse((req.params as any).projectId);
+  const project = await prisma.project.findUnique({ where: { id: projectId }, select: { ownerId: true } });
+  if (!project) return fail(reply, 404, "PROJECT_NOT_FOUND");
+  if (project.ownerId !== req.user.id) return fail(reply, 403, "FORBIDDEN");
+  const items = await prisma.proposal.findMany({ where: { projectId }, orderBy: { createdAt: "asc" }, include: { user: { select: safeUser } } });
+  return { items };
 });
 app.post("/v1/projects/:projectId/proposals", auth, async (req, reply) => {
   const projectId = id.parse((req.params as any).projectId);
@@ -158,16 +186,12 @@ app.get("/v1/wallet", auth, async req => {
   const wallet = await prisma.wallet.findUnique({ where: { userId: req.user.id }, include: { entries: { orderBy: { createdAt: "desc" }, take: 50 } } });
   return { wallet };
 });
-app.post("/v1/wallet/withdrawals", auth, async (req, reply) => {
-  const input = z.object({ amount: money, method: z.enum(["BANK_CARD", "BANK_ACCOUNT"]), destination: z.string().min(8).max(200) }).parse(req.body);
-  return prisma.$transaction(async tx => {
-    const wallet = await tx.wallet.findUnique({ where: { userId: req.user.id } });
-    if (!wallet || Number(wallet.balance) < input.amount) return fail(reply, 409, "INSUFFICIENT_FUNDS");
-    const updated = await tx.wallet.update({ where: { id: wallet.id }, data: { balance: { decrement: input.amount } } });
-    const entry = await tx.walletEntry.create({ data: { walletId: wallet.id, type: "WITHDRAWAL", status: "PENDING", amount: input.amount, description: "Заявка на вывод ожидает проверки" } });
-    return reply.code(202).send({ status: "PENDING_REVIEW", entry, availableBalance: updated.balance });
-  });
-});
+app.post("/v1/wallet/topups", auth, async (_req, reply) =>
+  fail(reply, 503, "PAYMENT_PROVIDER_NOT_CONFIGURED")
+);
+app.post("/v1/wallet/withdrawals", auth, async (_req, reply) =>
+  fail(reply, 503, "PAYOUT_PROVIDER_NOT_CONFIGURED")
+);
 
 app.post("/v1/conversations", auth, async (req, reply) => {
   const input = z.object({ recipientId: id, projectId: id.optional() }).parse(req.body);
