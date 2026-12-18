@@ -29,6 +29,8 @@ enum ApplicationStatus {
   ACCEPTED
   REJECTED
   WITHDRAWN
+  SUBMITTED
+  COMPLETED
 }
 enum ProjectStatus {
   OPEN
