@@ -80,7 +80,7 @@ app.get("/v1/me", auth, async req => {
 });
 app.patch("/v1/me", auth, async (req, reply) => {
   const input = z.object({ displayName: z.string().trim().min(2).max(48).optional(), bio: z.string().max(500).optional(), avatarUrl: z.string().url().max(2048).refine(isHttpsUrl, "HTTPS_URL_REQUIRED").nullable().optional() }).strict().parse(req.body);
-  const user = await prisma.user.update({ where: { id: req.user.id }, data: input, select: { ...safeUser, email: true } });
+  const user = await prisma.user.update({ where: { id: req.user.id }, data: input, select: { ...safeUser, email: true, role: true } });
   return { user };
 });
 
