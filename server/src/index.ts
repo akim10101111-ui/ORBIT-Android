@@ -124,7 +124,7 @@ app.post("/v1/task-applications/:applicationId/submit", auth, async (req, reply)
     const application = await prisma.$transaction(async tx => {
       const current = await tx.taskApplication.findUnique({ where: { id: applicationId }, include: { task: true } });
       if (!current || current.userId !== req.user.id || current.status !== "ACCEPTED" || current.task.status !== "ASSIGNED") throw new Error("NOT_AVAILABLE");
-      const updated = await tx.taskApplication.update({ where: { id: applicationId }, data: { status: "SUBMITTED", submittedAt: new Date(), proofUrl } });
+      const updated = await tx.taskApplication.update({ where: { id: applicationId }, data: { status: "SUBMITTED", submittedAt: new Date(), proofUrl: input.proofUrl } });
       await tx.task.update({ where: { id: current.taskId }, data: { status: "SUBMITTED" } });
       return updated;
     }, { isolationLevel: "Serializable" });
