@@ -25,7 +25,7 @@ The branding preparation step sets the application ID to `chat.weld`, updates th
 
 ## APK builds
 
-Every push to `main` starts the **WELD Android APK** GitHub Actions workflow. The installable debug APK is published as the `WELD-Android-APK` workflow artifact after the build and APK signature/package checks pass.
+Every push to `main` starts the **WELD Android APK** GitHub Actions workflow. The Android SDK bootstrap uses the maintained setup action and no longer requests the retired `tools` SDK package. The installable debug APK is published as the `WELD-Android-APK` workflow artifact after the build and APK signature/package checks pass.
 
 ## Service compatibility
 
