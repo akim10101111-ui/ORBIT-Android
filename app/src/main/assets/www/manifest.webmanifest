@@ -1,18 +1,11 @@
 {
-  "name": "TASKORA — задания и фриланс",
-  "short_name": "TASKORA",
-  "description": "Мини-задания и фриланс-проекты с безопасными сделками.",
-  "start_url": "./",
-  "scope": "./",
-  "display": "standalone",
-  "background_color": "#f3f6f3",
-  "theme_color": "#0b3423",
-  "icons": [
-    {
-      "src": "icons/taskora.svg",
-      "sizes": "any",
-      "type": "image/svg+xml",
-      "purpose": "any maskable"
-    }
-  ]
+ "name":"TASKORA — задания и фриланс",
+ "short_name":"TASKORA",
+ "description":"Мини-задания и фриланс-проекты с безопасными сделками.",
+ "start_url":"./",
+ "scope":"./",
+ "display":"standalone",
+ "background_color":"#f3f6f2",
+ "theme_color":"#092a1d",
+ "icons":[{"src":"icons/taskora.svg","sizes":"any","type":"image/svg+xml","purpose":"any maskable"}]
 }
