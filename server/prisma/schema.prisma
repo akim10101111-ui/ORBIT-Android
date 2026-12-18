@@ -155,6 +155,7 @@ model Task {
   updatedAt   DateTime   @updatedAt
   owner       User       @relation("TaskOwner", fields: [ownerId], references: [id])
   applications TaskApplication[]
+  conversations Conversation[]
   @@index([status, category, createdAt])
   @@index([ownerId, createdAt])
 }
@@ -229,11 +230,14 @@ model Conversation {
   id        String   @id @default(cuid())
   type      ConversationType @default(DIRECT)
   projectId String?
+  taskId    String?
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
+  task      Task?    @relation(fields: [taskId], references: [id], onDelete: Cascade)
   members   ConversationMember[]
   messages  Message[]
   @@index([updatedAt])
+  @@index([taskId])
 }
 
 model ConversationMember {

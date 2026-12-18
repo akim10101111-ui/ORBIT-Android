@@ -294,16 +294,27 @@ app.post("/v1/wallet/withdrawals", auth, async (_req, reply) =>
 );
 
 app.post("/v1/conversations", { ...auth, config: { rateLimit: { max: 20, timeWindow: "1 hour" } } }, async (req, reply) => {
-  const input = z.object({ recipientId: id, projectId: id.optional() }).parse(req.body);
+  const input = z.object({
+    recipientId: id,
+    projectId: id.optional(),
+    taskId: id.optional()
+  }).strict().refine(value => Boolean(value.projectId) !== Boolean(value.taskId), "A conversation must reference exactly one project or task").parse(req.body);
   if (input.recipientId === req.user.id) return fail(reply, 400, "INVALID_RECIPIENT");
-  const recipient = await prisma.user.findUnique({ where: { id: input.recipientId, status: "ACTIVE" }, select: { id: true } });
+  const recipient = await prisma.user.findUnique({
+    where: { id: input.recipientId, status: "ACTIVE" },
+    select: { id: true }
+  });
   if (!recipient) return fail(reply, 404, "USER_NOT_FOUND");
+
   if (input.projectId) {
     const project = await prisma.project.findUnique({
       where: { id: input.projectId },
       select: {
         ownerId: true,
-        proposals: { where: { userId: { in: [req.user.id, input.recipientId] } }, select: { userId: true } },
+        proposals: {
+          where: { userId: { in: [req.user.id, input.recipientId] } },
+          select: { userId: true }
+        },
         contract: { select: { clientId: true, freelancerId: true } }
       }
     });
@@ -317,10 +328,31 @@ app.post("/v1/conversations", { ...auth, config: { rateLimit: { max: 20, timeWin
       (input.recipientId === project.ownerId && proposalUsers.includes(req.user.id));
     if (!contractPair && !ownerApplicantPair) return fail(reply, 403, "PROJECT_CONVERSATION_FORBIDDEN");
   }
+
+  if (input.taskId) {
+    const task = await prisma.task.findUnique({
+      where: { id: input.taskId },
+      select: {
+        ownerId: true,
+        applications: {
+          where: { userId: { in: [req.user.id, input.recipientId] } },
+          select: { userId: true }
+        }
+      }
+    });
+    if (!task) return fail(reply, 404, "TASK_NOT_FOUND");
+    const applicantIds = task.applications.map(item => item.userId);
+    const ownerApplicantPair =
+      (req.user.id === task.ownerId && applicantIds.includes(input.recipientId)) ||
+      (input.recipientId === task.ownerId && applicantIds.includes(req.user.id));
+    if (!ownerApplicantPair) return fail(reply, 403, "TASK_CONVERSATION_FORBIDDEN");
+  }
+
   const includeMembers = { members: { include: { user: { select: safeUser } } } };
   const existing = await prisma.conversation.findFirst({
     where: {
       projectId: input.projectId ?? null,
+      taskId: input.taskId ?? null,
       AND: [
         { members: { some: { userId: req.user.id } } },
         { members: { some: { userId: input.recipientId } } }
@@ -329,8 +361,13 @@ app.post("/v1/conversations", { ...auth, config: { rateLimit: { max: 20, timeWin
     include: includeMembers
   });
   if (existing) return { conversation: existing, reused: true };
+
   const conversation = await prisma.conversation.create({
-    data: { projectId: input.projectId, members: { create: [{ userId: req.user.id }, { userId: input.recipientId }] } },
+    data: {
+      projectId: input.projectId,
+      taskId: input.taskId,
+      members: { create: [{ userId: req.user.id }, { userId: input.recipientId }] }
+    },
     include: includeMembers
   });
   return reply.code(201).send({ conversation, reused: false });
