@@ -14,6 +14,22 @@ jobs:
         with:
           distribution: temurin
           java-version: '17'
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Validate client JavaScript
+        run: |
+          node --check app/src/main/assets/www/api.js
+          python3 - <<'PY'
+          import re
+          from pathlib import Path
+          html = Path("app/src/main/assets/www/index.html").read_text(encoding="utf-8")
+          scripts = re.findall(r"<script>([\\s\\S]*?)</script>", html)
+          if not scripts:
+              raise SystemExit("Inline application script not found")
+          Path("/tmp/taskora-inline.js").write_text(scripts[-1], encoding="utf-8")
+          PY
+          node --check /tmp/taskora-inline.js
       - uses: gradle/actions/setup-gradle@v4
         with:
           gradle-version: '8.9'
