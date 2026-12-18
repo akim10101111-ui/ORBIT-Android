@@ -1,0 +1,18 @@
+{
+  "name": "TASKORA — задания и фриланс",
+  "short_name": "TASKORA",
+  "description": "Мини-задания и фриланс-проекты с безопасными сделками.",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "background_color": "#f1f5f1",
+  "theme_color": "#145b43",
+  "icons": [
+    {
+      "src": "icons/taskora.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any maskable"
+    }
+  ]
+}
