@@ -66,7 +66,7 @@ app.get("/v1/me/activity", auth, async req => {
     prisma.task.findMany({ where: { ownerId: req.user.id }, orderBy: { createdAt: "desc" }, take: 100, include: { applications: { orderBy: { createdAt: "asc" }, include: { user: { select: safeUser } } } } }),
     prisma.project.findMany({ where: { ownerId: req.user.id }, orderBy: { createdAt: "desc" }, take: 100, include: { proposals: { orderBy: { createdAt: "asc" }, include: { user: { select: safeUser } } } } })
   ]);
-  const contracts = await prisma.contract.findMany({ where: { OR: [{ clientId: req.user.id }, { freelancerId: req.user.id }] }, orderBy: { updatedAt: "desc" }, take: 100, include: { project: { select: { id: true, title: true } } } });
+  const contracts = await prisma.contract.findMany({ where: { OR: [{ clientId: req.user.id }, { freelancerId: req.user.id }] }, orderBy: { createdAt: "desc" }, take: 100, include: { project: { select: { id: true, title: true } } } });
   return { applications, proposals, ownedTasks, ownedProjects, contracts };
 });
 
