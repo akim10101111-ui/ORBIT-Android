@@ -71,6 +71,20 @@ enum ReportStatus {
   RESOLVED
   DISMISSED
 }
+enum SupportTicketStatus {
+  OPEN
+  IN_PROGRESS
+  RESOLVED
+  CLOSED
+}
+enum SupportTicketCategory {
+  ACCOUNT
+  TASK
+  PROJECT
+  PAYMENT
+  SAFETY
+  OTHER
+}
 
 model User {
   id              String       @id @default(cuid())
@@ -94,6 +108,7 @@ model User {
   reviewsGiven    Review[]     @relation("ReviewAuthor")
   reviewsReceived Review[]     @relation("ReviewTarget")
   reports         Report[]     @relation("ReportAuthor")
+  supportTickets  SupportTicket[]
   auditEvents     AuditLog[]
   @@index([status, createdAt])
 }
@@ -267,6 +282,20 @@ model Report {
   status      ReportStatus @default(OPEN)
   createdAt   DateTime @default(now())
   author      User @relation("ReportAuthor", fields: [authorId], references: [id])
+  @@index([status, createdAt])
+}
+
+model SupportTicket {
+  id        String                @id @default(cuid())
+  userId    String
+  title     String
+  category  SupportTicketCategory
+  message   String
+  status    SupportTicketStatus   @default(OPEN)
+  createdAt DateTime              @default(now())
+  updatedAt DateTime              @updatedAt
+  user      User                  @relation(fields: [userId], references: [id], onDelete: Cascade)
+  @@index([userId, createdAt])
   @@index([status, createdAt])
 }
 

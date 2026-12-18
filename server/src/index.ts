@@ -348,6 +348,47 @@ app.post("/v1/reports", { ...auth, config: { rateLimit: { max: 5, timeWindow: "1
   const report = await prisma.report.create({ data: { ...input, authorId: req.user.id } });
   return reply.code(201).send({ report });
 });
+
+app.get("/v1/support/tickets", auth, async req => {
+  const staff = req.user.role === "MODERATOR" || req.user.role === "ADMIN";
+  const items = await prisma.supportTicket.findMany({
+    where: staff ? { status: { in: ["OPEN", "IN_PROGRESS"] } } : { userId: req.user.id },
+    orderBy: { updatedAt: "desc" },
+    take: 100,
+    include: { user: { select: safeUser } }
+  });
+  return { items };
+});
+
+app.post("/v1/support/tickets", { ...auth, config: { rateLimit: { max: 5, timeWindow: "1 hour" } } }, async (req, reply) => {
+  const input = z.object({
+    title: z.string().trim().min(5).max(120),
+    category: z.enum(["ACCOUNT", "TASK", "PROJECT", "PAYMENT", "SAFETY", "OTHER"]),
+    message: z.string().trim().min(20).max(4000)
+  }).strict().parse(req.body);
+  const ticket = await prisma.supportTicket.create({
+    data: { ...input, userId: req.user.id },
+    select: { id: true, title: true, category: true, message: true, status: true, createdAt: true, updatedAt: true }
+  });
+  return reply.code(201).send({ ticket });
+});
+
+app.patch("/v1/support/tickets/:ticketId", {
+  ...auth,
+  preHandler: [authenticate, requireRole("MODERATOR", "ADMIN")]
+}, async (req, reply) => {
+  const ticketId = id.parse((req.params as any).ticketId);
+  const input = z.object({ status: z.enum(["IN_PROGRESS", "RESOLVED", "CLOSED"]) }).strict().parse(req.body);
+  const ticket = await prisma.supportTicket.update({
+    where: { id: ticketId },
+    data: input,
+    include: { user: { select: safeUser } }
+  });
+  await prisma.auditLog.create({
+    data: { actorId: req.user.id, action: "SUPPORT_TICKET_STATUS_CHANGED", entity: "SupportTicket", entityId: ticketId, metadata: input }
+  });
+  return { ticket };
+});
 app.get("/v1/admin/reports", { ...auth, preHandler: [authenticate, requireRole("MODERATOR", "ADMIN")] }, async req => {
   const items = await prisma.report.findMany({ where: { status: { in: ["OPEN", "REVIEWING"] } }, orderBy: { createdAt: "asc" }, take: 100, include: { author: { select: safeUser } } });
   return { items };

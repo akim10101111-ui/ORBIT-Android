@@ -67,6 +67,7 @@ function profile(){
  $('#profileName').textContent=user?.displayName||'Аккаунт не подключён';
  $('#accountStatusLabel').textContent=user?user.email:(TaskoraAPI.getBase()?'API подключён. Войди или создай аккаунт.':'Подключи сервис и войди в аккаунт.');
  $('#adminReports').style.display=user&&['MODERATOR','ADMIN'].includes(user.role)?'flex':'none';
+ $('#adminSupport').style.display=user&&['MODERATOR','ADMIN'].includes(user.role)?'flex':'none';
  $('#doneCount').textContent='—';
  if(user)TaskoraAPI.activity().then(d=>{
   const completed=(d.applications||[]).filter(x=>x.status==='COMPLETED').length+(d.contracts||[]).filter(x=>x.status==='APPROVED').length;
@@ -143,7 +144,36 @@ async function openAdminReports(){
  }catch(err){$('#modal').innerHTML='<h3>Очередь модерации</h3><p>'+escapeHtml(err.message)+'</p><button class="btn dark" data-close>Закрыть</button>';$('[data-close]').forEach(b=>b.onclick=close)}
 }
 $('#adminReports').onclick=openAdminReports;
-$('#help').onclick=()=>modal('<h3>Помощь</h3><p>Центр поддержки будет подключён вместе с серверной частью.</p><button class="btn dark" style="width:100%" data-close>Закрыть</button>');
+async function openSupportQueue(){
+ const user=TaskoraAPI.getUser();
+ if(!user||!['MODERATOR','ADMIN'].includes(user.role)){toast('Нет доступа к поддержке');return}
+ modal('<h3>Очередь поддержки</h3><p>Загружаем обращения…</p>');
+ try{
+  const {items=[]}=await TaskoraAPI.supportTickets();
+  const rows=items.map(t=>'<article class="empty" style="margin:8px 0"><b>'+escapeHtml(t.title)+'</b><small style="display:block;color:var(--muted);margin:5px 0">'+escapeHtml(t.user?.displayName||'Участник')+' · '+escapeHtml(t.category)+' · '+escapeHtml(t.status)+'</small><p>'+escapeHtml(t.message)+'</p><div class="row"><button class="mini" data-ticket-status="IN_PROGRESS" data-ticket-id="'+escapeHtml(t.id)+'">В работу</button><button class="mini" data-ticket-status="RESOLVED" data-ticket-id="'+escapeHtml(t.id)+'">Решено</button><button class="mini" data-ticket-status="CLOSED" data-ticket-id="'+escapeHtml(t.id)+'">Закрыть</button></div></article>').join('');
+  $('#modal').innerHTML='<h3>Очередь поддержки</h3>'+(rows||'<div class="empty">Открытых обращений нет.</div>')+'<button class="btn light" style="width:100%;margin-top:14px" data-close>Закрыть</button>';
+  $('[data-close]').forEach(b=>b.onclick=close);
+  $('[data-ticket-status]').forEach(b=>b.onclick=async()=>{try{await TaskoraAPI.updateSupportTicket(b.dataset.ticketId,b.dataset.ticketStatus);toast('Статус обращения обновлён');await openSupportQueue()}catch(err){toast(err.message)}});
+ }catch(err){$('#modal').innerHTML='<h3>Очередь поддержки</h3><p>'+escapeHtml(err.message)+'</p><button class="btn dark" data-close>Закрыть</button>';$('[data-close]').forEach(b=>b.onclick=close)}
+}
+$('#adminSupport').onclick=openSupportQueue;
+$('#help').onclick=async()=>{
+ if(!TaskoraAPI.getToken()){modal('<h3>Центр помощи</h3><p>Чтобы создать обращение, сначала подключи сервер и войди в аккаунт.</p><div class="empty"><b>Мини-задания</b>Заказчик резервирует награду при публикации. После выполнения отправь ссылку на результат; заказчик проверяет её и подтверждает выплату.</div><div class="empty"><b>Фриланс-проекты</b>Заказчик выбирает предложение и резервирует сумму договора. Исполнитель сдаёт работу, заказчик принимает результат и подтверждает оплату.</div><div class="empty"><b>Безопасность</b>Не передавай пароль, коды подтверждения или платёжные данные другим участникам.</div><button class="btn dark" style="width:100%" data-close>Закрыть</button>');return}
+ modal('<h3>Центр помощи</h3><p>Обращения сохраняются в системе. Не отправляй пароли, коды подтверждения или данные банковской карты.</p><div class="empty"><b>Безопасная сделка</b>Деньги резервируются до приёмки результата. Не подтверждай завершение, пока не проверил работу.</div><h4 style="font:700 13px Manrope;margin:16px 0 8px">Новое обращение</h4><label>Тема</label><input id="supportTitle" maxlength="120" placeholder="Например, не могу отправить результат"><label>Категория</label><select id="supportCategory"><option value="ACCOUNT">Аккаунт</option><option value="TASK">Мини-задание</option><option value="PROJECT">Фриланс-проект</option><option value="PAYMENT">Баланс и оплата</option><option value="SAFETY">Безопасность</option><option value="OTHER">Другое</option></select><label>Описание проблемы</label><textarea id="supportMessage" maxlength="4000" placeholder="Опиши, что произошло"></textarea><button class="btn dark" id="createSupportTicket" style="width:100%">Отправить обращение</button><h4 style="font:700 13px Manrope;margin:18px 0 8px">Мои обращения</h4><div id="supportTicketList"><div class="empty">Загружаем обращения…</div></div><button class="btn light" data-close style="width:100%;margin-top:14px">Закрыть</button>');
+ const renderTickets=async()=>{
+  try{
+   const {items=[]}=await TaskoraAPI.supportTickets();
+   $('#supportTicketList').innerHTML=items.map(t=>'<div class="empty" style="margin:8px 0"><b>'+escapeHtml(t.title)+'</b><small style="display:block;color:var(--muted);margin:5px 0">'+escapeHtml(t.category)+' · '+escapeHtml(t.status)+' · '+new Date(t.createdAt).toLocaleString('ru-RU')+'</small><span>'+escapeHtml(t.message)+'</span></div>').join('')||'<div class="empty">Обращений пока нет.</div>';
+  }catch(err){$('#supportTicketList').innerHTML='<div class="empty">'+escapeHtml(err.message)+'</div>'}
+ };
+ renderTickets();
+ $('#createSupportTicket').onclick=async()=>{
+  const title=$('#supportTitle').value.trim(),message=$('#supportMessage').value.trim(),category=$('#supportCategory').value;
+  if(title.length<5||message.length<20){toast('Укажи тему и опиши проблему минимум в 20 символах');return}
+  try{await TaskoraAPI.createSupportTicket({title,message,category});$('#supportTitle').value='';$('#supportMessage').value='';toast('Обращение сохранено');await renderTickets()}
+  catch(err){toast(err.message)}
+ };
+};
 
 const escapeHtml=value=>String(value??'').replace(/[&<>"']/g,ch=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[ch]));
 function renderStats(){const data=remoteStats;$('#statsTasks').textContent=data?Number(data.openTasks).toLocaleString('ru-RU'):'—';$('#statsProjects').textContent=data?Number(data.openProjects).toLocaleString('ru-RU'):'—';$('#statsPayout').textContent=data?money(Number(data.paidOut)):'—';}

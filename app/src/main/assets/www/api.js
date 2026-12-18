@@ -101,6 +101,9 @@
     async sendMessage(conversationId, body) { return request("/v1/conversations/" + encodeURIComponent(conversationId) + "/messages", { method: "POST", body: { body } }); },
     async startConversation(recipientId, projectId) { return request("/v1/conversations", { method: "POST", body: { recipientId, ...(projectId ? { projectId } : {}) } }); },
     async submitReport(targetType, targetId, reason, details = "") { return request("/v1/reports", { method: "POST", body: { targetType, targetId, reason, details } }); },
+    async supportTickets() { return request("/v1/support/tickets"); },
+    async createSupportTicket(payload) { return request("/v1/support/tickets", { method: "POST", body: payload }); },
+    async updateSupportTicket(ticketId, status) { return request("/v1/support/tickets/" + encodeURIComponent(ticketId), { method: "PATCH", body: { status } }); },
     async adminReports() { return request("/v1/admin/reports"); },
     async updateReport(reportId, status) { return request("/v1/admin/reports/" + encodeURIComponent(reportId), { method: "PATCH", body: { status } }); },
     logout() {

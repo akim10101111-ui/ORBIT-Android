@@ -18,7 +18,7 @@ TASKORA is a marketplace project for short paid tasks and freelance projects, wi
 - Project posting, proposals, contract creation, escrow reservation, work submission and approval.
 - Wallet ledger with available and reserved balances.
 - Direct conversations and messages with membership checks.
-- User reports, moderation queue and audit records.
+- User reports, moderation queue, support tickets and audit records.
 - Request validation, per-route rate limits, explicit HTTPS production CORS allowlists, security headers, HTTPS-only external profile/proof URLs, database readiness checks and structured logging.
 
 ## Full-stack deployment
@@ -75,5 +75,7 @@ GitHub Actions runs **TASKORA Android APK** and **TASKORA API CI** independently
 - Run `cd server && npm test` for CORS/URL security tests.
 - No application can be guaranteed unhackable. Production still requires managed secrets, database backups, monitoring, dependency updates, email verification, password recovery, dispute workflows, file storage and an independent security review.
 
+
+Support requests are stored in PostgreSQL. Users can review ticket status; moderators and administrators can process the support queue. The client includes explanations of task/project payment workflows and warnings against sharing passwords or payment credentials.
 
 The Compose proxy obtains and renews TLS certificates through ACME. CORS is not wildcarded: set `CORS_ORIGIN` to your exact public web origin plus `https://appassets.androidplatform.net`. PostgreSQL is not exposed directly to the internet.
