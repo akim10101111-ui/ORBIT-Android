@@ -63,7 +63,7 @@ app.get("/v1/me/activity", auth, async req => {
   const [applications, proposals, ownedTasks, ownedProjects] = await Promise.all([
     prisma.taskApplication.findMany({ where: { userId: req.user.id }, orderBy: { updatedAt: "desc" }, take: 100, include: { task: { select: { id: true, title: true, reward: true, status: true, category: true } } } }),
     prisma.proposal.findMany({ where: { userId: req.user.id }, orderBy: { updatedAt: "desc" }, take: 100, include: { project: { select: { id: true, title: true, budgetMin: true, budgetMax: true, status: true, category: true } } } }),
-    prisma.task.findMany({ where: { ownerId: req.user.id }, orderBy: { createdAt: "desc" }, take: 100, select: { id: true, title: true, reward: true, status: true, createdAt: true } }),
+    prisma.task.findMany({ where: { ownerId: req.user.id }, orderBy: { createdAt: "desc" }, take: 100, include: { applications: { orderBy: { createdAt: "asc" }, include: { user: { select: safeUser } } } } }),
     prisma.project.findMany({ where: { ownerId: req.user.id }, orderBy: { createdAt: "desc" }, take: 100, select: { id: true, title: true, budgetMin: true, budgetMax: true, status: true, createdAt: true } })
   ]);
   return { applications, proposals, ownedTasks, ownedProjects };
