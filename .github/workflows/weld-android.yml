@@ -6,7 +6,7 @@ on:
   workflow_dispatch:
 
 permissions:
-  contents: read
+  contents: write
 
 concurrency:
   group: weld-android-${{ github.ref }}
@@ -14,7 +14,7 @@ concurrency:
 
 jobs:
   build:
-    name: Build installable Android debug APK
+    name: Build and publish WELD Android APK
     runs-on: ubuntu-latest
     timeout-minutes: 45
     steps:
@@ -59,15 +59,26 @@ jobs:
           BUILD_TOOLS="$(find "$ANDROID_HOME/build-tools" -mindepth 1 -maxdepth 1 -type d | sort -V | tail -n 1)"
           "$BUILD_TOOLS/apksigner" verify --verbose "$APK"
           "$BUILD_TOOLS/aapt" dump badging "$APK" | grep -q "package: name='chat.weld.debug'"
-          sha256sum "$APK" > "$APK.sha256"
-          echo "Verified: $APK"
+          mkdir -p release
+          cp "$APK" release/WELD-Android.apk
+          sha256sum release/WELD-Android.apk > release/WELD-Android.apk.sha256
+          echo "Verified: release/WELD-Android.apk"
 
-      - name: Upload WELD APK
+      - name: Upload WELD APK as workflow artifact
         uses: actions/upload-artifact@v4
         with:
           name: WELD-Android-APK
-          path: |
-            android/app/build/outputs/apk/debug/*.apk
-            android/app/build/outputs/apk/debug/*.apk.sha256
+          path: release/*
           if-no-files-found: error
           retention-days: 30
+
+      - name: Publish direct APK download
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release create "weld-build-${GITHUB_RUN_NUMBER}" \
+            release/WELD-Android.apk \
+            release/WELD-Android.apk.sha256 \
+            --title "WELD Android APK build ${GITHUB_RUN_NUMBER}" \
+            --notes "Automated WELD Android build. Package: chat.weld.debug. Debug-signed APK." \
+            --prerelease
