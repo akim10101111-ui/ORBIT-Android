@@ -30,6 +30,8 @@ jobs:
         run: npx prisma validate
         env:
           DATABASE_URL: postgresql://taskora:taskora@localhost:5432/taskora?schema=public
+      - name: Unit tests
+        run: npm test
       - name: Generate Prisma Client
         run: set -o pipefail; npm run db:generate 2>&1 | tee prisma-generate.log
       - name: Upload Prisma diagnostics

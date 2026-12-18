@@ -20,23 +20,30 @@ jobs:
       - name: Validate client JavaScript
         run: |
           node --check app/src/main/assets/www/api.js
+          node --check app/src/main/assets/www/app.js
+          node --check api.js
+          node --check app.js
           python3 - <<'PY'
-          import re
           from pathlib import Path
           html = Path("app/src/main/assets/www/index.html").read_text(encoding="utf-8")
-          scripts = re.findall(r"<script>([\s\S]*?)</script>", html)
-          if not scripts:
-              raise SystemExit("Inline application script not found")
-          Path("/tmp/taskora-inline.js").write_text(scripts[-1], encoding="utf-8")
+          if "<script>" in html or "<style>" in html:
+              raise SystemExit("Application CSS/JS must remain in separate assets")
+          names = ["index.html", "api.js", "app.js", "styles.css", "manifest.webmanifest", "sw.js"]
+          for name in names:
+              if not Path(name).is_file() or not Path("app/src/main/assets/www", name).is_file():
+                  raise SystemExit(f"Missing client asset: {name}")
+              if Path(name).read_bytes() != Path("app/src/main/assets/www", name).read_bytes():
+                  raise SystemExit(f"Web and Android assets are out of sync: {name}")
+          if not Path("icons/taskora.svg").is_file() or not Path("app/src/main/assets/www/icons/taskora.svg").is_file():
+              raise SystemExit("Missing TASKORA icon")
           PY
-          node --check /tmp/taskora-inline.js
       - uses: gradle/actions/setup-gradle@v4
         with:
           gradle-version: '8.9'
       - name: Build APK
         run: gradle --no-daemon assembleDebug
       - name: Verify APK
-        run: test -s app/build/outputs/apk/debug/app-debug.apk
+        run: test -s app/build/outputs/apk/debug/app-debug.apk && stat -c "APK bytes: %s" app/build/outputs/apk/debug/app-debug.apk
       - uses: actions/upload-artifact@v4
         with:
           name: TASKORA-Android-APK

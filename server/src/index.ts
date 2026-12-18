@@ -8,6 +8,7 @@ import { z, ZodError } from "zod";
 import argon2 from "argon2";
 import { prisma } from "./db.js";
 import { authenticate, requireRole } from "./auth.js";
+import { isHttpsUrl, parseCorsOrigins } from "./security.js";
 
 const env = z.object({
   DATABASE_URL: z.string().min(1),
@@ -16,13 +17,11 @@ const env = z.object({
   CORS_ORIGIN: z.string().default("http://localhost:5173"),
   NODE_ENV: z.enum(["development", "test", "production"]).default("development")
 }).parse(process.env);
-if (env.NODE_ENV === "production" && env.CORS_ORIGIN.trim() === "*") {
-  throw new Error("CORS_ORIGIN must be an explicit allowlist in production");
-}
+const allowedOrigins = parseCorsOrigins(env.CORS_ORIGIN, env.NODE_ENV);
 
 const app = Fastify({ logger: true, trustProxy: env.NODE_ENV === "production", bodyLimit: 1024 * 1024 });
-await app.register(helmet, { contentSecurityPolicy: false });
-await app.register(cors, { origin: env.CORS_ORIGIN.split(",").map(x => x.trim()).filter(Boolean), credentials: true });
+await app.register(helmet);
+await app.register(cors, { origin: allowedOrigins, credentials: true });
 await app.register(rateLimit, { max: 120, timeWindow: "1 minute" });
 await app.register(jwt, { secret: env.JWT_SECRET, sign: { expiresIn: "30m" } });
 
@@ -33,6 +32,24 @@ const fail = (reply: any, code: number, error: string) => reply.code(code).send(
 const safeUser = { id: true, displayName: true, avatarUrl: true, bio: true, createdAt: true } as const;
 
 app.get("/health", async () => ({ status: "ok", service: "taskora-api", time: new Date().toISOString() }));
+app.get("/ready", async (_req, reply) => {
+  try {
+    await prisma.$queryRawUnsafe("SELECT 1");
+    return { status: "ready", database: "connected" };
+  } catch {
+    return reply.code(503).send({ status: "not_ready", database: "unavailable" });
+  }
+});
+app.get("/v1/stats", async () => {
+  const [openTasks, openProjects, completedTasks, completedContracts, paid] = await Promise.all([
+    prisma.task.count({ where: { status: "OPEN" } }),
+    prisma.project.count({ where: { status: "OPEN" } }),
+    prisma.task.count({ where: { status: "COMPLETED" } }),
+    prisma.contract.count({ where: { status: "APPROVED" } }),
+    prisma.walletEntry.aggregate({ where: { type: "ESCROW_RELEASE", status: "POSTED" }, _sum: { amount: true } })
+  ]);
+  return { openTasks, openProjects, completedWork: completedTasks + completedContracts, paidOut: Number(paid._sum.amount ?? 0) };
+});
 
 app.post("/v1/auth/register", { config: { rateLimit: { max: 5, timeWindow: "1 hour" } } }, async (req, reply) => {
   const input = z.object({ email: z.string().email().max(254), password: z.string().min(10).max(128), displayName: z.string().trim().min(2).max(48) }).parse(req.body);
@@ -62,7 +79,7 @@ app.get("/v1/me", auth, async req => {
   return { user };
 });
 app.patch("/v1/me", auth, async (req, reply) => {
-  const input = z.object({ displayName: z.string().trim().min(2).max(48).optional(), bio: z.string().max(500).optional(), avatarUrl: z.string().url().max(2048).nullable().optional() }).strict().parse(req.body);
+  const input = z.object({ displayName: z.string().trim().min(2).max(48).optional(), bio: z.string().max(500).optional(), avatarUrl: z.string().url().max(2048).refine(isHttpsUrl, "HTTPS_URL_REQUIRED").nullable().optional() }).strict().parse(req.body);
   const user = await prisma.user.update({ where: { id: req.user.id }, data: input, select: { ...safeUser, email: true } });
   return { user };
 });
@@ -138,7 +155,7 @@ app.post("/v1/task-applications/:applicationId/accept", auth, async (req, reply)
 });
 app.post("/v1/task-applications/:applicationId/submit", auth, async (req, reply) => {
   const applicationId = id.parse((req.params as any).applicationId);
-  const input = z.object({ proofUrl: z.string().url().max(2048), note: z.string().max(2000).default("") }).parse(req.body);
+  const input = z.object({ proofUrl: z.string().url().max(2048).refine(isHttpsUrl, "HTTPS_URL_REQUIRED"), note: z.string().max(2000).default("") }).parse(req.body);
   try {
     const application = await prisma.$transaction(async tx => {
       const current = await tx.taskApplication.findUnique({ where: { id: applicationId }, include: { task: true } });
@@ -244,7 +261,7 @@ app.post("/v1/contracts/:contractId/approve", auth, async (req, reply) => {
       await tx.walletEntry.create({ data: { walletId: workerWallet.id, type: "ESCROW_RELEASE", amount: c.amount, description: "Оплата выполненного проекта", referenceId: c.id } });
       await tx.project.update({ where: { id: c.projectId }, data: { status: "COMPLETED" } });
       return tx.contract.update({ where: { id: c.id }, data: { status: "APPROVED", completedAt: new Date() } });
-    });
+    }, { isolationLevel: "Serializable" });
     return { contract };
   } catch { return fail(reply, 409, "CONTRACT_NOT_APPROVABLE"); }
 });
@@ -260,11 +277,15 @@ app.post("/v1/wallet/withdrawals", auth, async (_req, reply) =>
   fail(reply, 503, "PAYOUT_PROVIDER_NOT_CONFIGURED")
 );
 
-app.post("/v1/conversations", auth, async (req, reply) => {
+app.post("/v1/conversations", { ...auth, config: { rateLimit: { max: 20, timeWindow: "1 hour" } } }, async (req, reply) => {
   const input = z.object({ recipientId: id, projectId: id.optional() }).parse(req.body);
   if (input.recipientId === req.user.id) return fail(reply, 400, "INVALID_RECIPIENT");
   const recipient = await prisma.user.findUnique({ where: { id: input.recipientId, status: "ACTIVE" }, select: { id: true } });
   if (!recipient) return fail(reply, 404, "USER_NOT_FOUND");
+  if (input.projectId) {
+    const contract = await prisma.contract.findUnique({ where: { projectId: input.projectId }, select: { clientId: true, freelancerId: true } });
+    if (!contract || ![contract.clientId, contract.freelancerId].includes(req.user.id) || ![contract.clientId, contract.freelancerId].includes(input.recipientId)) return fail(reply, 403, "PROJECT_CONVERSATION_FORBIDDEN");
+  }
   const conversation = await prisma.conversation.create({ data: { projectId: input.projectId, members: { create: [{ userId: req.user.id }, { userId: input.recipientId }] } }, include: { members: { include: { user: { select: safeUser } } } } });
   return reply.code(201).send({ conversation });
 });
@@ -279,7 +300,7 @@ app.get("/v1/conversations/:conversationId/messages", auth, async (req, reply) =
   const items = await prisma.message.findMany({ where: { conversationId }, orderBy: { createdAt: "asc" }, take: 100, include: { sender: { select: safeUser } } });
   return { items };
 });
-app.post("/v1/conversations/:conversationId/messages", auth, async (req, reply) => {
+app.post("/v1/conversations/:conversationId/messages", { ...auth, config: { rateLimit: { max: 40, timeWindow: "1 minute" } } }, async (req, reply) => {
   const conversationId = id.parse((req.params as any).conversationId);
   const input = z.object({ body: z.string().trim().min(1).max(4000) }).parse(req.body);
   const member = await prisma.conversationMember.findUnique({ where: { conversationId_userId: { conversationId, userId: req.user.id } } });
@@ -292,7 +313,7 @@ app.post("/v1/conversations/:conversationId/messages", auth, async (req, reply) 
   return reply.code(201).send({ message });
 });
 
-app.post("/v1/reports", auth, async (req, reply) => {
+app.post("/v1/reports", { ...auth, config: { rateLimit: { max: 5, timeWindow: "1 hour" } } }, async (req, reply) => {
   const input = z.object({ targetType: z.enum(["USER", "TASK", "PROJECT", "MESSAGE"]), targetId: id, reason: z.string().min(3).max(100), details: z.string().max(2000).default("") }).parse(req.body);
   const report = await prisma.report.create({ data: { ...input, authorId: req.user.id } });
   return reply.code(201).send({ report });

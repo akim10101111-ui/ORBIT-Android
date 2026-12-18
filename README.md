@@ -4,6 +4,8 @@ TASKORA is a marketplace project for short paid tasks and freelance projects, wi
 
 ## Repository layout
 - `app/` — Android WebView shell and bundled client.
+- `index.html`, `styles.css`, `app.js`, `api.js` — modular web client.
+- `manifest.webmanifest`, `sw.js` — installable web app and cached application shell.
 - `server/` — Fastify + TypeScript API.
 - `server/prisma/schema.prisma` — PostgreSQL data model.
 - `docker-compose.yml` — local/self-hosted PostgreSQL and API stack.
@@ -17,9 +19,9 @@ TASKORA is a marketplace project for short paid tasks and freelance projects, wi
 - Wallet ledger with available and reserved balances.
 - Direct conversations and messages with membership checks.
 - User reports, moderation queue and audit records.
-- Request validation, rate limiting, security headers, CORS configuration and structured logging.
+- Request validation, per-route rate limits, explicit HTTPS production CORS allowlists, security headers, HTTPS-only external profile/proof URLs, database readiness checks and structured logging.
 
-## Deploy the website\n\nThe root `index.html` and `api.js` are the same client bundled into Android. They can be deployed as a static site (for example, GitHub Pages, Cloudflare Pages, or Vercel). After deployment, open Profile → Server connection and set the public HTTPS API URL. Configure `CORS_ORIGIN` on the API to the exact website origin; the Android WebView origin is `https://appassets.androidplatform.net`.\n\nA static-site deployment alone does not make the marketplace live: the API and PostgreSQL database must also be deployed.\n\n## Run locally
+## Deploy the website\n\nThe root client assets (`index.html`, `styles.css`, `app.js`, `api.js`, `manifest.webmanifest`, `sw.js`) are mirrored byte-for-byte in the Android assets directory. They can be deployed as a static site (for example, GitHub Pages, Cloudflare Pages, or Vercel). After deployment, open Profile → Server connection and set the public HTTPS API URL. Configure `CORS_ORIGIN` on the API to the exact website origin; the Android WebView origin is `https://appassets.androidplatform.net`.\n\nA static-site deployment alone does not make the marketplace live: the API and PostgreSQL database must also be deployed.\n\n## Run locally
 Requirements: Docker Compose or PostgreSQL 16, Node.js 22+.
 
 1. Copy `.env.example` to `.env`.
@@ -58,6 +60,15 @@ Protected routes require `Authorization: Bearer <access-token>`.
 ## Production boundary
 This is a backend foundation, not a publicly live marketplace yet. It still needs deployment, a production database, domain + HTTPS, email verification/password recovery, payment-provider onboarding and signed webhook processing, payout-provider integration, dispute workflows, file/object storage, monitoring, backups and legal/compliance review. Top-up and payout endpoints deliberately return `503` until real providers are configured; no money movement is faked.
 
-The bundled Android WebView still opens its local asset. It must be configured with the deployed API origin and the client screens connected to these endpoints before the Android app uses shared accounts and server-backed data. Never put database credentials or payment secrets in the Android app.
+The Android WebView opens the same modular client from local assets. Configure the deployed API origin under Profile → Server connection before shared accounts and server-backed data can be used. Never place database credentials, JWT signing secrets or payment-provider secrets in the client. Never put database credentials or payment secrets in the Android app.
 
 GitHub Actions runs **TASKORA Android APK** and **TASKORA API CI** independently.
+
+
+## Client and security checks
+
+- The client contains no sample task feed, sample projects or fabricated wallet figures; marketplace data comes from the API.
+- API requests time out after 15 seconds. The PWA caches only its application shell; protected actions still require the API.
+- Web and Android client assets are compared byte-for-byte during Android CI.
+- Run `cd server && npm test` for CORS/URL security tests.
+- No application can be guaranteed unhackable. Production still requires managed secrets, database backups, monitoring, dependency updates, email verification, password recovery, dispute workflows, file storage and an independent security review.
