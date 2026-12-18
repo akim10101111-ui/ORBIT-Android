@@ -268,7 +268,23 @@ app.post("/v1/contracts/:contractId/approve", auth, async (req, reply) => {
 
 app.get("/v1/wallet", auth, async req => {
   const wallet = await prisma.wallet.findUnique({ where: { userId: req.user.id }, include: { entries: { orderBy: { createdAt: "desc" }, take: 50 } } });
-  return { wallet };
+  if (!wallet) return { wallet: null, earnedTotal: 0, earnedLast7Days: 0 };
+  const lastWeek = new Date(Date.now() - 7 * 24 * 60 * 60 * 1000);
+  const [earnedTotal, earnedLast7Days] = await Promise.all([
+    prisma.walletEntry.aggregate({
+      where: { walletId: wallet.id, type: "ESCROW_RELEASE", status: "POSTED" },
+      _sum: { amount: true }
+    }),
+    prisma.walletEntry.aggregate({
+      where: { walletId: wallet.id, type: "ESCROW_RELEASE", status: "POSTED", createdAt: { gte: lastWeek } },
+      _sum: { amount: true }
+    })
+  ]);
+  return {
+    wallet,
+    earnedTotal: Number(earnedTotal._sum.amount ?? 0),
+    earnedLast7Days: Number(earnedLast7Days._sum.amount ?? 0)
+  };
 });
 app.post("/v1/wallet/topups", auth, async (_req, reply) =>
   fail(reply, 503, "PAYMENT_PROVIDER_NOT_CONFIGURED")

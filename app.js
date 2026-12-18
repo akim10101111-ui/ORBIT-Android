@@ -47,20 +47,21 @@ $('#publish').onclick=()=>{
 };
 async function wallet(){
  if(!TaskoraAPI.getToken()){
-  $('#balance').textContent='—';$('#week').textContent='—';$('#total').textContent='—';
+  $('#balance').textContent='—';$('#week').textContent='—';$('#total').textContent='—';$('#walletConnectionState').textContent='● Требуется вход';
   $('#transactions').innerHTML='<div class="empty"><b>Кошелёк недоступен без входа</b>Войди в аккаунт, чтобы увидеть серверный баланс и операции.</div>';
   $('#wallet .note').textContent='Показываются только серверные данные. Пополнение и вывод подключаются через платёжного провайдера.';
   return;
  }
  try{
-  const {wallet:w}=await TaskoraAPI.getWallet();
+  const {wallet:w,earnedTotal=0}=await TaskoraAPI.getWallet();
   if(!w)throw new Error('Кошелёк не найден');
   $('#balance').textContent=money(Number(w.balance));
   $('#week').textContent=money(Number(w.heldBalance));
-  $('#total').textContent='—';$('#walletCurrency').textContent=w.currency||'RUB';
+  $('#total').textContent=money(Number(earnedTotal));$('#walletCurrency').textContent=w.currency||'RUB';
+  $('#walletConnectionState').textContent='● Данные сервера';
   $('#transactions').innerHTML=w.entries?.length?w.entries.map(t=>'<div class="tx"><span class="ico">↙</span><div><b>'+escapeHtml(t.description)+'</b><small>'+new Date(t.createdAt).toLocaleString('ru-RU')+'</small></div><strong>'+money(Number(t.amount))+'</strong></div>').join(''):'<div class="empty"><b>Пока нет операций</b>История появится после движения средств.</div>';
   $('#wallet .note').textContent='Доступный баланс и резерв загружены из PostgreSQL. Реальные пополнения и выплаты не активированы, пока не настроен платёжный провайдер.';
- }catch(err){$('#balance').textContent='—';$('#transactions').innerHTML='<div class="empty">'+escapeHtml(err.message)+'</div>'}
+ }catch(err){$('#balance').textContent='—';$('#week').textContent='—';$('#total').textContent='—';$('#walletConnectionState').textContent='● Ошибка загрузки';$('#transactions').innerHTML='<div class="empty">'+escapeHtml(err.message)+'</div>'}
 }
 function profile(){
  const user=TaskoraAPI.getUser();
